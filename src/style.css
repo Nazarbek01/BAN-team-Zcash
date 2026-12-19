@@ -1,23 +1,28 @@
 /* Zcash Ledger: "paper ledger" style. Rules: src/ui/CLAUDE.md and src/ui/DESIGN-RULES.md. */
+/* Theme "Steppe sun": KZ-flag turquoise sky, gold sun, ornament on the horizon, warm cream below. */
 :root {
-  --ink: #1d1a14;
-  --ink-2: #4a443a;
-  --muted: #6b6456;      /* 5.5:1 on paper */
-  --paper: #fbf8f1;
+  --ink: #0b2a3a;
+  --ink-2: #33505e;
+  --muted: #566d7a;      /* 5.3:1 on paper */
+  --paper: #fff8ec;
   --card: #ffffff;
-  --line: #e7e0d0;       /* decorative borders only */
-  --hover: #fdfbf6;
-  --press: #f3eee2;
-  --gold: #f4b728;       /* fill, or text on --ink only */
-  --gold-deep: #8a6200;  /* links and accent text, 5.5:1 */
-  --in: #1f7a4d;
-  --out: #b23b2e;
+  --line: #eadfcb;       /* decorative borders only */
+  --hover: #fffbf4;
+  --press: #fcefd6;
+  --gold: #fec50c;       /* fill, or text on --ink only */
+  --gold-deep: #00728a;  /* links and accent text (turquoise), 5.2:1 on white */
+  --sky: #007f96;        /* white text 4.7:1 */
+  --sky-2: #0596b0;      /* white large text 3.5:1 */
+  --on-sky: #ffffff;
+  --in: #13815a;
+  --out: #c8402e;
   --warn-bg: #fff4d6;
   --warn-line: #e0c06a;
-  --radius: 10px;
-  --radius-s: 8px;
+  --radius: 24px;
+  --radius-s: 14px;
   --control: 44px;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  /* Headings: bold tight sans (team liked it), no web fonts (CSP). */
+  --serif: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -54,8 +59,8 @@ a:hover { color: var(--ink); }
 .lang-btn[aria-pressed="true"] { border-color: var(--ink-2); color: var(--ink); background: var(--card); }
 
 .intro { padding: 48px 0 24px; max-width: 70ch; }
-.intro h2 { font: 600 40px/1.15 var(--serif); margin: 0 0 12px; }
-.intro p { color: var(--ink-2); font-size: 16px; }
+.intro > h2 { font: 600 40px/1.15 var(--serif); margin: 0 0 12px; }
+.intro > p { color: var(--ink-2); font-size: 16px; }
 
 h2 { font: 600 20px/1.2 var(--serif); margin: 0; }
 h2:focus { outline: none; }
@@ -127,7 +132,6 @@ button.primary, button.secondary, button.danger {
   cursor: pointer; border: 1px solid var(--ink-2); background: var(--card); color: var(--ink);
 }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--gold); }
-button.primary:hover { background: #000; }
 button.secondary:hover, button.danger:hover { background: var(--press); }
 button.danger { border-color: var(--out); color: var(--out); min-height: 40px; padding: 4px 16px; font-size: 14px; }
 button.primary:active, button.secondary:active, button.danger:active { transform: translateY(1px); }
@@ -249,29 +253,139 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 .months { margin-top: 24px; }
 .months h2 { margin-bottom: 12px; }
 
+.tile .kzt { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tax { margin-top: 32px; padding-top: 24px; border-top: 2px solid var(--ink); }
+.tax-heading, .tax-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+}
+.tax-heading { margin-bottom: 16px; }
+.tax-heading h2 { font-size: 28px; }
+.tax-heading .hint { margin-top: 4px; }
+.tax-footer, .tax .notice { margin-top: 12px; }
+.tax-footer .hint { flex: 1 1 360px; }
+.tax-switch { display: inline-flex; gap: 4px; }
+.tax-switch button {
+  font: 600 14px var(--sans); border: 1px solid transparent; border-radius: var(--radius-s);
+  min-height: var(--control); padding: 0 12px; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.tax-switch button:hover { background: var(--press); }
+.tax-switch [aria-pressed="true"] { border-color: var(--ink); background: var(--card); color: var(--ink); }
+.tax td:last-child { font-weight: 600; background: var(--hover); }
+.tax .badge { display: block; width: max-content; margin: 4px 0; }
+.tax th:first-child { min-width: 140px; }
+.tax .table-wrap { max-height: 48vh; }
+.tax .actions { flex-wrap: wrap; }
+
 .foot { color: var(--muted); font-size: 14px; padding-top: 48px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 4px; }
 
-/* ---------- wide screens: privacy picture next to the form ---------- */
-.form-layout { display: block; }
-.intro[hidden] + .form-layout { margin-top: 32px; }
+/* ---------- theme: steppe sun (sky band, sun, ornament horizon) ---------- */
+/* clip, not hidden: the sun overhangs the right edge and must not make the page pan sideways. */
+html { overflow-x: clip; }
+body {
+  position: relative; overflow-x: clip;
+  background: linear-gradient(180deg, var(--sky) 0, var(--sky-2) 500px, #7fd6e3 566px, #ffd8a8 600px, #fff1dc 660px, var(--paper) 760px) no-repeat var(--paper);
+}
+/* Sun: gold disc + grain-shaped rays, like the logo and the flag. Decorative only. */
+body::before {
+  content: ""; position: absolute; top: -40px; right: -330px; width: 820px; height: 820px; pointer-events: none;
+  background:
+    radial-gradient(circle, var(--gold) 0 150px, transparent 152px),
+    repeating-conic-gradient(from 0deg, rgba(254, 197, 12, 0.85) 0 3deg, transparent 3deg 11.25deg);
+  -webkit-mask: radial-gradient(circle, #000 0 152px, transparent 153px 172px, #000 174px 290px, transparent 395px);
+  mask: radial-gradient(circle, #000 0 152px, transparent 153px 172px, #000 174px 290px, transparent 395px);
+}
+/* Ornament strip on the horizon. */
+body::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 572px; height: 14px; pointer-events: none;
+  background: radial-gradient(circle at 7px 0, transparent 6px, var(--gold) 6.5px 8px, transparent 8.5px) 0 0 / 28px 14px repeat-x;
+}
+/* Results: lower sky band, tiles sit on the horizon. */
+body:has(.report) {
+  background: linear-gradient(180deg, var(--sky) 0, var(--sky) 160px, var(--sky-2) 290px, #7fd6e3 360px, #ffd8a8 400px, #fff1dc 450px, var(--paper) 560px) no-repeat var(--paper);
+}
+body:has(.report)::before { top: -300px; right: -440px; opacity: 0.85; }
+body:has(.report)::after { top: 392px; }
+
+.top, main, .foot { max-width: 1240px; position: relative; z-index: 1; }
+.logo { display: block; width: 48px; height: 48px; border-radius: 14px; }
+.brand h1, .brand p { color: var(--on-sky); }
+.brand p { opacity: 0.9; }
+.lang-btn { color: var(--on-sky); text-shadow: 0 1px 3px rgba(0, 50, 70, 0.55); }
+.lang-btn[aria-pressed="true"] { text-shadow: none; }
+.lang-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.lang-btn[aria-pressed="true"] { background: var(--card); color: var(--ink); border-color: var(--card); }
+.top :focus-visible, .intro :focus-visible, .result-bar :focus-visible { outline-color: var(--on-sky); }
+
+/* Key screen: headline left, form right. Only while the intro is shown (not during scan or error). */
+main:has(> .intro:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 48px; align-items: start; padding-top: 24px; }
+.intro { padding: 72px 0 0; }
+.intro > h2 { font: 700 64px/1.04 var(--serif); color: var(--on-sky); letter-spacing: -0.035em; margin-bottom: 20px; text-shadow: 0 2px 0 rgba(0, 60, 80, 0.15); }
+.intro > p { color: var(--on-sky); font-size: 19px; font-weight: 600; line-height: 1.6; max-width: 36ch; }
+
+.card { border: 0; padding: 32px; box-shadow: 0 30px 80px rgba(0, 70, 90, 0.28); }
+.failure { border: 2px solid var(--out); }
+
+button.primary {
+  background: var(--gold); border: 0; color: var(--ink); border-radius: 999px; padding: 8px 28px;
+  box-shadow: 0 5px 0 #d9a300;
+}
+button.primary:hover { background: #ffd23f; }
+button.primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #d9a300; }
+button.primary:focus-visible { outline-color: var(--ink); }
+button.secondary { border-radius: 999px; border: 2px solid var(--ink); }
+button.danger { border-radius: 999px; }
+.bar-fill { background: var(--sky); }
+
+.result-bar .source, .result-bar > div > .hint { color: var(--on-sky); }
+.result-bar button.secondary { background: var(--card); border-color: var(--card); }
+.banner { background: rgba(255, 255, 255, 0.96); border: 0; border-left: 6px solid var(--gold); border-radius: 16px; }
+.report > h2:first-child { color: var(--on-sky); font-size: 34px; text-shadow: 0 2px 12px rgba(0, 60, 80, 0.25); }
+.report > h2, .months h2 { font-size: 28px; letter-spacing: -0.02em; }
+h2, .brand h1 { letter-spacing: -0.02em; }
+.tile { border: 0; border-radius: 22px; padding: 20px; box-shadow: 0 14px 40px rgba(0, 70, 90, 0.18); }
+.tile.in { background: #e3f8ee; }
+.tile.out { background: #ffe7e1; }
+.tile.fee { background: #eaf3ff; }
+.tile.net { background: var(--gold); border: 0; }
+.tile.net .label, .tile.net .zec, .tile.net .zec .unit, .tile.net .fiat { color: var(--ink); }
+.tile .zec { font-size: 24px; }
+.tile.net .zec { font-size: 34px; }
+.table-wrap { border: 0; box-shadow: 0 14px 40px rgba(0, 70, 90, 0.12); }
+thead th { background: var(--ink); color: #bfeff7; }
+
+/* ---------- wide screens: privacy picture under the headline (left column) ---------- */
+.intro[hidden] + .form-col { margin-top: 32px; }
 .privacy-aside { display: none; }
 .privacy-aside .flow { grid-template-columns: 1fr; }
 .privacy-aside .flow-arrow { justify-self: center; transform: rotate(90deg); }
-.privacy-aside h2 { margin-bottom: 4px; }
+.privacy-aside h2 { margin-bottom: 4px; font-size: 20px; color: var(--ink); text-shadow: none; }
 .flow-wrap p { font-size: 14px; }
 @media (min-width: 1100px) {
-  .form-layout { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: start; }
-  .privacy-aside { display: block; position: sticky; top: 24px; }
+  .privacy-aside { display: block; margin-top: 40px; max-width: 560px; }
   .privacy-details { display: none; }
   .form-col > .progress, .form-col > .failure { margin-top: 0; }
 }
 
 /* ---------- small screens ---------- */
+@media (max-width: 1000px) {
+  main:has(> .intro:not([hidden])) { grid-template-columns: 1fr; gap: 24px; }
+  .intro { padding-top: 32px; }
+  .intro > h2 { font-size: 44px; }
+  body::before { transform: scale(0.65); transform-origin: 100% 0; }
+}
 @media (max-width: 760px) {
+  body:has(.report) { background: linear-gradient(180deg, var(--sky) 0, var(--sky) 120px, #7fd6e3 200px, #ffd8a8 230px, #fff1dc 270px, var(--paper) 340px) no-repeat var(--paper); }
+  body:has(.report)::after { top: 226px; }
+  .report > h2:first-child { color: var(--ink); text-shadow: none; font-size: 28px; }
+  .tile .zec { font-size: 18px; }
+  .tile.net .zec { font-size: 26px; }
+  .intro > h2 { text-shadow: none; }
+  body::before { transform: scale(0.5); }
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .tile.net { grid-column: 1 / -1; }
   .intro { padding-top: 24px; }
-  .intro h2 { font-size: 28px; }
+  .intro > h2 { font-size: 34px; }
   .flow { grid-template-columns: 1fr; }
   .flow-arrow { justify-self: center; transform: rotate(90deg); }
   .csv { align-items: stretch; }
@@ -284,8 +398,9 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
   .brand h1 { font-size: 16px; }
   .lang { gap: 0; }
   .lang-btn { min-width: 44px; padding: 0 8px; }
-  .intro { padding: 16px 0; }
-  .intro p { display: none; }
+  .intro { padding: 8px 0 12px; }
+  .intro > h2 { font-size: 30px; margin-bottom: 0; }
+  .intro > p { display: none; }
   .key-form { gap: 16px; }
   .key-form details.more { margin-top: -8px; }
   .tile .zec { font-size: 16px; }
@@ -296,6 +411,11 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
   .form-actions > button { width: 100%; }
   .toolbar { flex-direction: column; align-items: stretch; }
   .csv button { width: 100%; }
+  .tax-switch, .tax .actions { width: 100%; }
+  .tax button { flex: 1; }
+  .tax .actions button { padding: 0 8px; }
+  .tax .num { padding: 4px 8px; }
+  .tax-heading h2 { font-size: 20px; }
   .period input { width: 100%; }
   .period-fields > div { flex: 1 1 140px; }
   .result-bar { padding-top: 24px; }
@@ -308,8 +428,28 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 
 @media print {
   html, body { background: #fff; }
+  body::before, body::after { display: none; }
+  .brand h1, .brand p, .intro > h2, .intro > p, .report > h2:first-child, .result-bar .source { color: var(--ink); text-shadow: none; }
   .top .lang, .result-bar .actions, .toolbar, .foot, .icon-btn, .toast { display: none !important; }
   select.cat { appearance: none; border: 0; padding: 0; }
   .table-wrap { border: 0; overflow: visible; max-height: none; }
   th, td { height: auto; padding: 4px 6px; font-size: 12px; }
+  .tax .actions, .tax-switch { display: none; }
+  .tax .table-wrap { max-height: none; }
+  .tax thead th { position: static; }
+  .tax tr, .tax-footer, .tax .notice { break-inside: avoid; }
+  .tax .num { white-space: normal; overflow-wrap: anywhere; }
+  .tax th:first-child { min-width: 0; }
+  .tax .badge { width: auto; }
+  .print-tax .result-bar, .print-tax .banner, .print-tax .report > :not(.tax) { display: none !important; }
+  .print-tax main, .print-tax .top { max-width: none; padding: 0; }
+  .print-tax .tax { margin-top: 16px; }
+  .print-tax .tax table { table-layout: fixed; }
+  .print-tax .tax th { overflow-wrap: anywhere; }
+  .print-tax .tax thead th { font-weight: 600; text-transform: none; letter-spacing: normal; }
+  .print-tax .tax tr > :first-child { width: 21%; }
+  .print-tax .tax tr > :nth-child(2) { width: 11%; }
+  .print-tax .tax td, .print-tax .tax th { padding: 8px 4px; }
+  .print-tax .tax .hint { max-width: none; }
+  .print-tax .logo { background: white; color: var(--ink); border: 1px solid var(--ink); }
 }

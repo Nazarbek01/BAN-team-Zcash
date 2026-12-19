@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkBirthday, checkKey, classifyError, estimateHeight, looksLikeSeed, scrub } from './validate';
+import { ImportScanner } from '../chain/import';
 
 const UFVK = `uview1${'q'.repeat(300)}`;
 const NOW = Date.UTC(2026, 11, 19) / 1000;
@@ -23,6 +24,12 @@ describe('checkKey', () => {
     expect(checkKey(seed)).toMatchObject({ ok: false, error: 'err.seed', clear: true });
     expect(looksLikeSeed('Invoice 101 for the logo')).toBe(false);
   });
+  it('distinguishes a damaged key from a truncated or uppercase paste', () => {
+    expect(checkKey(UFVK.toUpperCase())).toEqual({ ok: true, ufvk: UFVK, network: 'main' });
+    expect(checkKey(UFVK + 'Q')).toMatchObject({ error: 'err.keyChars' });
+    expect(checkKey(UFVK + 'i')).toMatchObject({ error: 'err.keyChars' });
+    expect(classifyError('Failed to decode compact block')).toBe('generic');
+  });
 });
 
 describe('checkBirthday', () => {
@@ -42,6 +49,14 @@ describe('checkBirthday', () => {
     expect(tip).toBeGreaterThan(3_400_000);
     expect(tip).toBeLessThan(3_800_000);
   });
+  it('accepts recent post-NU7 birthdays (25 s blocks)', () => {
+    const dec19 = Date.UTC(2026, 11, 19, 9) / 1000;
+    expect(checkBirthday('3692000', 'main', dec19)).toMatchObject({ ok: true });
+    expect(checkBirthday('4761683', 'test', dec19)).toMatchObject({ ok: true });
+    expect(Math.abs(estimateHeight('main', dec19) - 3_692_608)).toBeLessThan(500);
+    // pre-NU7: NU6 activation 2 726 400 was on 2024-11-23
+    expect(Math.abs(estimateHeight('main', Date.UTC(2024, 10, 23) / 1000) - 2_726_400)).toBeLessThan(15_000);
+  });
 });
 
 describe('errors', () => {
@@ -56,5 +71,16 @@ describe('errors', () => {
     const msg = scrub(`bad key ${UFVK} near ${'ab'.repeat(32)}`);
     expect(msg).not.toContain('uview1');
     expect(msg).not.toContain('abab');
+  });
+});
+
+describe('file picker', () => {
+  const tx = { txid: 'aa'.repeat(32), kind: 'received', amountZat: 5, feeZat: null, height: 1, timestamp: 2, memo: null, pool: 'orchard', status: 'confirmed', complete: false };
+  it('retains the completeness flag', async () => {
+    expect(await new ImportScanner(new Blob([JSON.stringify([tx])])).scan()).toEqual([tx]);
+  });
+  it('rejects an unrecognized status instead of assuming confirmation', async () => {
+    const json = JSON.stringify([tx, { ...tx, txid: 'bb'.repeat(32), status: 'bad' }]);
+    await expect(new ImportScanner(json).scan()).rejects.toMatchObject({ row: 2, field: 'status' });
   });
 });

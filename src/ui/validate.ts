@@ -15,7 +15,7 @@ export type KeyCheck =
 /** 12–24 lowercase words separated by spaces: looks like a BIP-39 seed phrase. */
 export function looksLikeSeed(text: string): boolean {
   const words = text.trim().split(/\s+/);
-  return words.length >= 12 && words.length <= 24 && words.every((w) => /^[a-z]{3,8}$/.test(w));
+  return words.length >= 12 && words.length <= 24 && words.every((w) => /^[a-z]{3,8}$/i.test(w));
 }
 
 export function checkKey(raw: string): KeyCheck {
@@ -30,31 +30,48 @@ export function checkKey(raw: string): KeyCheck {
   if (lower.startsWith('uviewtest1')) network = 'test';
   else if (lower.startsWith('uview1')) network = 'main';
   if (!network) return { ok: false, error: 'err.keyFormat' };
-  // Bech32m data part only uses this alphabet; real UFVKs are a few hundred chars.
-  if (k.length < 100 || !/^[a-z0-9]+$/.test(lower)) return { ok: false, error: 'err.keyShort' };
-  return { ok: true, ufvk: k, network };
+  if (k.length < 100) return { ok: false, error: 'err.keyShort' };
+  // WebZjs performs the full decoding. Reject obvious paste errors before loading it.
+  const mixedCase = k !== lower && k !== k.toUpperCase();
+  if (mixedCase || !/^uview(?:test)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$/.test(lower)) {
+    return { ok: false, error: 'err.keyChars' };
+  }
+  return { ok: true, ufvk: lower, network };
 }
 
 // ---------- block height estimates (no network: from known activation heights) ----------
 
-/** Mainnet NU6 activation: block 2 726 400 on 2024-11-23. Blocks every 75 s since Blossom. */
-const REF: Record<Network, { height: number; time: number }> = {
-  main: { height: 2_726_400, time: Date.UTC(2024, 10, 23) / 1000 },
-  // Testnet NU6 activation (approximate date; testnet is less regular, hence a wider margin).
-  test: { height: 2_976_000, time: Date.UTC(2024, 7, 28) / 1000 },
+/**
+ * Anchors measured from lightwalletd on 2026-12-19 (tip height at that time) and the NU7
+ * activation heights. NU7 cut the block interval from 75 s to 25 s, so one constant
+ * spacing would put recent wallets "in the future".
+ */
+const REF: Record<Network, { height: number; time: number; nu7: number }> = {
+  main: { height: 3_692_608, time: Date.UTC(2026, 11, 19, 8, 10) / 1000, nu7: 3_543_405 },
+  // Testnet blocks are less regular, hence a wider margin.
+  test: { height: 4_761_760, time: Date.UTC(2026, 11, 19, 8, 0) / 1000, nu7: 4_465_026 },
 };
-const BLOCK_SECONDS = 75;
+const SECONDS_BEFORE_NU7 = 75;
+const SECONDS_AFTER_NU7 = 25;
 const MARGIN: Record<Network, number> = { main: 20_000, test: 300_000 };
+
+const nu7Time = (r: (typeof REF)[Network]) => r.time - (r.height - r.nu7) * SECONDS_AFTER_NU7;
 
 export function estimateHeight(network: Network, unixSeconds: number): number {
   const r = REF[network];
-  return Math.round(r.height + (unixSeconds - r.time) / BLOCK_SECONDS);
+  const t7 = nu7Time(r);
+  return Math.round(unixSeconds >= t7
+    ? r.nu7 + (unixSeconds - t7) / SECONDS_AFTER_NU7
+    : r.nu7 - (t7 - unixSeconds) / SECONDS_BEFORE_NU7);
 }
 
 /** Rough date of a block, unix seconds. Only for hints, never for the books. */
 export function estimateTime(network: Network, height: number): number {
   const r = REF[network];
-  return r.time + (height - r.height) * BLOCK_SECONDS;
+  const t7 = nu7Time(r);
+  return height >= r.nu7
+    ? t7 + (height - r.nu7) * SECONDS_AFTER_NU7
+    : t7 - (r.nu7 - height) * SECONDS_BEFORE_NU7;
 }
 
 /** Highest birthday we accept: estimated tip plus a safety margin. */
@@ -86,7 +103,7 @@ export function classifyError(message: string): FailKind {
   if (m.includes('cross-origin isolated') || m.includes('sharedarraybuffer')) return 'isolation';
   if (m.includes('wasm is not installed') || m.includes('public/webzjs')) return 'wasm';
   if (/failed to fetch|networkerror|network error|load failed|timeout|timed out|unavailable|grpc|status code 5\d\d|\b50[234]\b/.test(m)) return 'network';
-  if (/ufvk|viewing key|invalid key|decode|bech32|network mismatch|wrong network|hrp/.test(m)) return 'key';
+  if (/ufvk|viewing key|invalid key|bech32|network mismatch|wrong network|hrp/.test(m)) return 'key';
   return 'generic';
 }
 
