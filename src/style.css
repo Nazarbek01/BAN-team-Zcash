@@ -252,6 +252,30 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 .months { margin-top: 24px; }
 .months h2 { margin-bottom: 12px; }
 
+.tile .kzt { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tax { margin-top: 32px; padding-top: 24px; border-top: 2px solid var(--ink); }
+.tax-heading, .tax-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+}
+.tax-heading { margin-bottom: 16px; }
+.tax-heading h2 { font-size: 28px; }
+.tax-heading .hint { margin-top: 4px; }
+.tax-footer, .tax .notice { margin-top: 12px; }
+.tax-footer .hint { flex: 1 1 360px; }
+.tax-switch { display: inline-flex; gap: 4px; }
+.tax-switch button {
+  font: 600 14px var(--sans); border: 1px solid transparent; border-radius: var(--radius-s);
+  min-height: var(--control); padding: 0 12px; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.tax-switch button:hover { background: var(--press); }
+.tax-switch [aria-pressed="true"] { border-color: var(--ink); background: var(--card); color: var(--ink); }
+.tax td:last-child { font-weight: 600; background: var(--hover); }
+.tax .badge { display: block; width: max-content; margin: 4px 0; }
+.tax th:first-child { min-width: 140px; }
+.tax .table-wrap { max-height: 48vh; }
+.tax .actions { flex-wrap: wrap; }
+
 .foot { color: var(--muted); font-size: 14px; padding-top: 48px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 4px; }
 
 /* ---------- theme: steppe sun (sky band, sun, ornament horizon) ---------- */
@@ -358,6 +382,11 @@ thead th { background: var(--ink); color: #bfeff7; }
   .form-actions > button { width: 100%; }
   .toolbar { flex-direction: column; align-items: stretch; }
   .csv button { width: 100%; }
+  .tax-switch, .tax .actions { width: 100%; }
+  .tax button { flex: 1; }
+  .tax .actions button { padding: 0 8px; }
+  .tax .num { padding: 4px 8px; }
+  .tax-heading h2 { font-size: 20px; }
   .period input { width: 100%; }
   .period-fields > div { flex: 1 1 140px; }
   .result-bar { padding-top: 24px; }
@@ -376,4 +405,22 @@ thead th { background: var(--ink); color: #bfeff7; }
   select.cat { appearance: none; border: 0; padding: 0; }
   .table-wrap { border: 0; overflow: visible; max-height: none; }
   th, td { height: auto; padding: 4px 6px; font-size: 12px; }
+  .tax .actions, .tax-switch { display: none; }
+  .tax .table-wrap { max-height: none; }
+  .tax thead th { position: static; }
+  .tax tr, .tax-footer, .tax .notice { break-inside: avoid; }
+  .tax .num { white-space: normal; overflow-wrap: anywhere; }
+  .tax th:first-child { min-width: 0; }
+  .tax .badge { width: auto; }
+  .print-tax .result-bar, .print-tax .banner, .print-tax .report > :not(.tax) { display: none !important; }
+  .print-tax main, .print-tax .top { max-width: none; padding: 0; }
+  .print-tax .tax { margin-top: 16px; }
+  .print-tax .tax table { table-layout: fixed; }
+  .print-tax .tax th { overflow-wrap: anywhere; }
+  .print-tax .tax thead th { font-weight: 600; text-transform: none; letter-spacing: normal; }
+  .print-tax .tax tr > :first-child { width: 21%; }
+  .print-tax .tax tr > :nth-child(2) { width: 11%; }
+  .print-tax .tax td, .print-tax .tax th { padding: 8px 4px; }
+  .print-tax .tax .hint { max-width: none; }
+  .print-tax .logo { background: white; color: var(--ink); border: 1px solid var(--ink); }
 }

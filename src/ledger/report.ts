@@ -1,5 +1,5 @@
 import type { Category, LedgerReport, LedgerRow, MonthTotals, RawTx, Totals } from '../types';
-import { KZT, validPrice, type DailyPrices } from './prices';
+import { KZT, PROVISIONAL, REFERENCE_FX, validPrice, type DailyPrices } from './prices';
 
 export const ZAT_PER_ZEC = 100_000_000;
 export const zatToZec = (zat: number): number => zat / ZAT_PER_ZEC;
@@ -15,24 +15,15 @@ export function defaultCategory(tx: RawTx): Category {
 }
 
 export interface PricedRow extends LedgerRow {
-  priceKzt: number | null;
-  amountKzt: number | null;
-  feeKzt: number | null;
-  feeKnown: boolean;
-  complete?: boolean;
-}
-
-interface KztTotals {
-  incomeKzt: number;
-  expenseKzt: number;
-  feesKzt: number;
-  missingKztPrices: number;
+  /** A missing sender fee on an incoming payment does not affect our books. */
+  missingFee: boolean;
+  referenceFx: boolean;
+  provisionalPrice: boolean;
 }
 
 export interface PricedReport extends LedgerReport {
   rows: PricedRow[];
-  totals: Totals & KztTotals;
-  byMonth: (MonthTotals & KztTotals)[];
+  byMonth: (MonthTotals & Totals)[];
 }
 
 // Snapshot quotes have at most four decimals. Multiply in integer units and
@@ -76,7 +67,7 @@ function add(t: Accumulator, row: PricedRow, amountZat: number, feeZat: number) 
   }
 }
 
-function totals(t: Accumulator): Totals & KztTotals {
+function totals(t: Accumulator): Totals {
   return {
     incomeZec: zatToZec(Number(t.incomeZat)),
     expenseZec: zatToZec(Number(t.expenseZat)),
@@ -91,7 +82,7 @@ function totals(t: Accumulator): Totals & KztTotals {
 
 /** Categories affect the books. Only the original movement and fee affect the wallet. */
 export function buildReport(
-  txs: (RawTx & { complete?: boolean })[],
+  txs: RawTx[],
   prices: DailyPrices,
   overrides: Record<string, Category> = {},
 ): PricedReport {
@@ -122,6 +113,9 @@ export function buildReport(
       priceKzt: kzt, amountKzt: fiat(amount, kzt), feeKzt: fiat(fee, kzt),
       memo: tx.memo ?? '', height: tx.height, pool: tx.pool, status: tx.status,
       complete: tx.complete,
+      missingFee: tx.kind !== 'received' && tx.feeZat == null,
+      referenceFx: prices[REFERENCE_FX]?.has(date) ?? false,
+      provisionalPrice: prices[PROVISIONAL]?.has(date) ?? false,
     };
     add(all, row, amount, fee);
     if (date) {
