@@ -19,7 +19,7 @@ brew install llvm   # если сборка ругается на clang/wasm32 (
 ```bash
 git clone https://github.com/Nazarbek01/BAN-team-Zcash.git
 cd BAN-team-Zcash
-git checkout claude/project-thread-j1tlvv     # или main, когда смержим
+git checkout claude/project-thread-nfppuo     # или main, когда смержим
 ./scripts/build-webzjs.sh
 ```
 
