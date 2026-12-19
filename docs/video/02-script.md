@@ -1,5 +1,11 @@
 # 02. Script: 10 scenes, 2:50
 
+The site now uses the **"Saldo" design**: a white sheet of paper, black ink, thin black rules,
+one font (Golos Text), big numbers whose trailing zeros are dimmed, green for income, red for
+expense, and Zcash yellow used **only** as a highlighter marker (on "Change, not income" and
+the "Internal" tag) and in the logo. The video follows it: it should feel like an
+accountant's ledger come alive. Style rules: [05-style-and-craft.md](05-style-and-craft.md).
+
 Format of every scene:
 - **Picture**: what is on screen and where it comes from
 - **Camera**: moves with timestamps
@@ -8,9 +14,9 @@ Format of every scene:
 - **Sound**: music and effects
 - **Transition** to the next scene
 
-Brand: Zcash gold `#f4b728`, ink `#0b0f14`, light page `#f6f8fa`, green `#16a34a`,
-red `#dc2626`. Logo: gold coin with a Z (`public/logo.svg` in the repo).
-All numbers below are real (mainnet, 19 Dec 2026, checked against the wallet).
+Brand: paper `#FFFFFF`, ink `#111418`, grey `#5A6069`, dimmed zeros `#666B73`, hairline
+`#D5D8DC`, green `#067647`, red `#B3141B`, Zcash yellow `#F4B728`. Font: Golos Text.
+Logo: yellow coin with a Z (`public/logo.svg` in the repo).
 
 | # | Scene | Time | Length |
 |---|---|---|---|
@@ -18,7 +24,7 @@ All numbers below are real (mainnet, 19 Dec 2026, checked against the wallet).
 | 1 | The problem | 0:12–0:32 | 20 s |
 | 2 | 01 / Viewing key | 0:32–0:46 | 14 s |
 | 3 | 02 / Local scan (live proof) | 0:46–1:10 | 24 s |
-| 4 | 03 / Books | 1:10–1:34 | 24 s |
+| 4 | 03 / Books: change is not income | 1:10–1:34 | 24 s |
 | 5 | 04 / Fiat on the day | 1:34–1:52 | 18 s |
 | 6 | 05 / Export | 1:52–2:06 | 14 s |
 | 7 | 06 / Proof numbers | 2:06–2:20 | 14 s |
@@ -29,154 +35,163 @@ All numbers below are real (mainnet, 19 Dec 2026, checked against the wallet).
 
 ## Scene 0. Cinematic intro (0:00–0:12)
 
-**Picture.** Total darkness. A thin vertical slit of warm golden light (`#f4b728`) slowly opens,
-like in `reference/zeno-01-t2s.jpg`. Light falls on a dark surface and a gold coin with a Z (our
-logo) emerges from it and turns to face the camera.
+**Picture.** Total darkness. A thin vertical slit of warm yellow light (`#F4B728`) slowly
+opens, like in `reference/zeno-01-t2s.jpg`. The light spreads into a white sheet of paper; a
+thin black rule draws itself across it, like the first line of a ledger.
 
-**On-screen text** (serif, white, centred, one phrase per music hit, each fades in over 400 ms
-and out before the next):
-- 0:02 `Shielded money.`
-- 0:05 `Real books.`
+**On-screen text** (Golos Text, ink on the white paper, left-aligned like the site's headline,
+one phrase per music hit):
+- 0:03 `Shielded money.`
+- 0:05.5 `Real books.`
 - 0:08 `Nothing leaves your device.`
-- 0:10 the coin settles above `Zcash Ledger` (large), with `Private books for shielded money` under it (small, grey).
+- 0:10 the yellow coin logo and `Zcash Ledger` appear top left exactly as in the site header.
 
 **VO.** None.
 
-**Sound.** Quiet atmospheric pad, a low swell. A soft hit on each phrase.
+**Sound.** Quiet atmospheric pad, a low swell. A soft pen-on-paper tick on each phrase.
 
-**How to make the footage.** Image-to-video or text-to-video generator (Runway, Kling, Sora,
-Higgsfield, whatever Yerkhan has). Prompt:
-`cinematic, total darkness, a thin vertical slit of warm golden light slowly opens, soft
-volumetric light, a gold coin with the letter Z emerges from the light and turns to camera,
-macro, shallow depth of field, slow push-in, 4k, no text, no people`.
-Add the text in the editor, never in the generator. If the coin's Z looks wrong, use the
-footage only for the light, then fade our real `logo.svg` in on top.
-Fallback with no generator: black background, a gold vertical bar 2 px wide that widens with a
-blurred glow (CSS or editor), then the logo scales 0.92 → 1.0 with fade.
+**How to make the footage.** Generator (Runway, Kling, Sora, Higgsfield…):
+`cinematic, total darkness, a thin vertical slit of warm golden light slowly opens and floods
+into a clean white sheet of paper, soft volumetric light, macro, slow push-in, minimal, 4k, no
+text, no people`. Text and logo are added in the editor or the stage page.
+Fallback with no generator: black → a yellow 2 px vertical bar widens with a blurred glow →
+wipes to white paper; the black rule draws left to right in 600 ms.
 
-**Transition.** The light flares to white (6 frames) → scene 1.
+**Transition.** The white paper becomes the background of scene 1 (no cut).
 
 ---
 
 ## Scene 1. The problem (0:12–0:32)
 
-**Picture.** Dark background `#0b0f14`. Top line of text, then three cards appear left to right,
-one per beat (each card: dark glass, 1 px border, 16 px radius, icon, title, caption).
+**Picture.** White paper. Like a page of the ledger: a heading and three rows separated by
+thin hairlines, each row appearing on a beat. Each row: a label on the left, a short
+explanation in grey, a verdict on the right in big type.
 
-| Card | Title | Caption | Mark |
+| Row | Label | Grey text | Verdict |
 |---|---|---|---|
-| 1 | `Seed phrase` | `Can spend everything` | red ✕ |
-| 2 | `Wallet history export` | `Transfers, not books. Change looks like income.` | red ✕ |
-| 3 | `Viewing key` | `Can see. Never spend.` | gold ✓ |
+| 1 | `Seed phrase` | `Gives the power to spend everything.` | red `✕ No` |
+| 2 | `Wallet history export` | `Lists transfers. Change looks like income.` | red `✕ No` |
+| 3 | `Viewing key` | `Sees the history. Cannot spend.` | ink `✓ Yes`, the label gets the yellow highlighter sweep |
 
-**On-screen text.** Top: `A freelancer in Almaty is paid in shielded ZEC.`
-Under it (grey, appears at 0:16): `Her accountant needs income, expenses and fees in tenge, on the day.`
+**On-screen text.** Heading (48 px, bold): `A freelancer in Almaty is paid in shielded ZEC.`
+Under it (grey, 0:16): `Her accountant needs income, expenses and fees in tenge, on the day.`
 
-**Camera.** 0:12–0:24 static, cards appear at 0:19, 0:22, 0:25. At 0:27 cards 1 and 2 dim to
-30 %, card 3 gets a gold outline and glow and moves forward (scale 1.0 → 1.08).
+**Camera.** Static until 0:27, rows appear at 0:19, 0:22, 0:25. At 0:27 rows 1 and 2 fade to
+30 %, the yellow marker sweeps across `Viewing key` (400 ms, left to right), slow push-in on row 3.
 
 **VO.** `VO-01`.
 
-**Sound.** Beat starts softly. A dull "thud" on the two red crosses, a bright "tick" on the gold check.
+**Sound.** Beat starts softly. A dull "thud" on each red ✕, a bright "tick" on the ✓.
 
-**Transition.** Card 3 grows to fill the screen and turns into the viewing-key field of the site
-(match cut) → scene 2.
+**Transition.** Match cut: the words `Viewing key` slide into place as the field label of the site → scene 2.
 
 ---
 
 ## Scene 2. Chapter 01 / Viewing key (0:32–0:46)
 
-**Header.** `● 01 / VIEWING KEY` · `A key that can see, never spend.` ·
+**Header** (see 05, §4): `01 / VIEWING KEY` · `A key that can see, never spend.` ·
 `Unified Full Viewing Key · Orchard + Sapling · works with any Zcash wallet`
 
-**Picture.** Window mockup (address bar `ban-team-zcash.netlify.app`) with
-`screens/start-screen-en.png`. The key field must show only `uview1••••••••••••` (draw a masked
-value on top of the field; never paste a real key).
+**Picture.** Browser window mockup (address bar `ban-team-zcash.netlify.app`) with
+`screens/start-en-1920.png`. The site's own headline already says our pitch:
+*"Books from a key that can see, but never spend"*. The key field must show only the
+placeholder `uview1…` (never a real key).
 
 **Camera.**
-- 0:32 wide shot of the whole window.
-- 0:35 slow push-in (scale 1.0 → 1.6 over 3 s) to the right card. Gold outline around
-  `Your key never leaves this device.`; small dark toast at the bottom: `KEY STAYS IN THIS TAB`.
-- 0:39 pan left to the chips `Orchard · Sapling · Unified viewing key · Any Zcash wallet`, green outline.
-- 0:43 pan to the black button `Scan privately`; a cursor clicks it (button scales 0.97 for 120 ms).
+- 0:32 wide shot of the window.
+- 0:35 slow push-in to the headline; the yellow marker sweeps under `never spend`.
+- 0:38 pan down to the form: black 2 px box around the `Viewing key  UFVK` field; toast
+  `THE KEY STAYS IN THIS TAB`.
+- 0:41 pan to the right column (the example transaction with the yellow
+  `Change, not income` line). Hold 1 s: it teases scene 4.
+- 0:43 back to the black button `Scan privately`; a cursor clicks it (button scales 0.97 for 120 ms).
 
 **VO.** `VO-02`.
 
 **Sound.** Whoosh on the push-in, click on the button.
 
-**Transition.** Fast zoom into the button (8 frames) → dark scene 3.
+**Transition.** Fast push into the black button (8 frames) → ink-black scene 3.
 
 ---
 
 ## Scene 3. Chapter 02 / Local scan, live proof (0:46–1:10)
 
-This is our version of Zeno's terminal scene, and our strongest privacy proof.
+Our version of Zeno's terminal scene, and our strongest privacy proof.
 
-**Header.** `● 02 / LOCAL SCAN` · `Scanned in your browser.` ·
-`librustzcash → WebAssembly (WebZjs) · web worker · public lightwalletd`
+**Header** (light text on ink): `02 / LOCAL SCAN` · `Scanned in your browser.` ·
+`librustzcash → WebAssembly (WebZjs) · runs in this tab · public lightwalletd`
 
-**Picture.** Dark background, two panels side by side like `reference/zeno-08-t33s.jpg`.
+**Picture.** Ink background `#111418`, two panels with 1 px light-grey borders, square corners
+(like the site's boxes, radius 4 px).
 
-Left panel `LIVE DATA FLOW` (draw in HTML/SVG):
-- node `Your browser` with sub-label `WebZjs WASM · viewing key 🔒` (gold border)
-- node `lightwalletd` with sub-label `zjs.zec.rocks` (grey border)
-- arrow server → browser labelled `compact blocks`, arrow browser → server labelled
-  `block range · txids`; small dots run along the lines
-- under the browser node: `key stays here`
-- badge top right: `KEY: LOCAL ONLY` (green)
-- three mini tiles at the bottom: `WebZjs patch · 619 lines` · `Unit tests · N passing`
-  (N = the number printed by `npm test`; 96 on 19 Dec) · `Servers that see the key · 0`
+Left panel `WHO SEES WHAT`: rebuild the site's own diagram (`screens/who-sees-what.png`) in
+white lines on ink, and animate it:
+- three boxes: `Block server · lightwalletd` → `Your browser · key, decryption, books` ← `Rates · one shared rates file`
+- `Your browser` has a thicker border and a small yellow dot: that's where the key lives
+- small dots travel along the two arrows into the browser (data comes in, nothing goes out)
+- under the boxes, one line each (grey, white for the bold part):
+  `Sees your IP and which txids you download. Never sees the key.` ·
+  `Everything is computed here.` · `Gets none of your data.`
+- three mini figures at the bottom: `WebZjs patch · 619 lines` · `Unit tests · 125 passing` ·
+  `Servers that see the key · 0`
 
 Right panel: window titled `Chrome DevTools · Network` with a green dot `LIVE CAPTURED RUN`.
 Inside: the **real screen recording** of the Network tab during a scan (how to record it
-safely: 04-production-guide.md, step 3). Then, over the recording, lines appear one by one
-(monospace, `[PASS]` in green):
+safely: 04-production-guide.md, step 3). Then over it, lines appear one by one
+(`[PASS]` in a green that reads on dark, `#3BB273`):
 
 ```
 [PASS] Viewing key decoded locally (mainnet)
-[PASS] Compact blocks scanned in a web worker
+[PASS] Compact blocks scanned inside this tab
 [PASS] Notes decrypted in WASM: Orchard, Sapling
 [PASS] Our WebZjs patch: memos, outgoing notes, fees
 [PASS] Only other host contacted: zjs.zec.rocks
 ```
-Then a green bar at the bottom: `✓ 0 requests contain your viewing key.`
+Then a bar at the bottom with a white 1 px border: `✓ 0 requests contain your viewing key.`
 
-**Camera.** 0:46 both panels fade in. 0:48 dots start moving. 0:52–1:03 PASS lines, one every
-2 s. 1:04 green bar. 1:06 slow push-in to the green bar.
+**Camera.** 0:46 panels fade in. 0:48 dots start moving. 0:52–1:03 PASS lines, one every 2 s.
+1:04 result bar. 1:06 slow push-in to the bar.
 
 **VO.** `VO-03`.
 
-**Sound.** Music goes a little more technical (filter opens). Soft "tick" on each PASS line, a
-rising chime on the green bar.
+**Sound.** Music goes a little more technical (filter opens). Soft tick on each PASS line,
+a rising chime on the result bar.
 
-**Transition.** The green bar expands to a white screen → scene 4.
+**Transition.** Wipe to white paper from the result bar → scene 4.
 
 ---
 
-## Scene 4. Chapter 03 / Books (1:10–1:34)
+## Scene 4. Chapter 03 / Books: change is not income (1:10–1:34)
 
-**Header.** `● 03 / BOOKS` · `Books, not transfers.` ·
-`Income · Expense · Fee · Internal transfer · memo as invoice reference`
+The heart of the video: the thing wallet builders on the jury check first.
 
-**Picture.** Window mockup with `screens/mainnet-3-journal-usd.png`.
+**Header.** `03 / BOOKS` · `Change is not income.` ·
+`Income · Expense · Network fee · Internal · memo as invoice reference`
 
-**Camera and callouts.**
-- 1:10 wide shot of the table.
-- 1:13 push-in to the Income row: green outline on `+0.01550000`; toast `INCOME · POOL IRONWOOD · BLOCK 3693867`.
-- 1:17 pan to MEMO: gold outline on `for something`; toast `MEMO = INVOICE REFERENCE`.
-- 1:20 Expense row: red outline on `−0.00100000` and `Оплата за дизайн` ("Payment for design");
-  toast `EXPENSE`.
-- 1:23 FEE column: outline on `0.00002000`; toast `FEE ONLY WHEN THIS WALLET PAID IT`.
-- 1:26 quick cross-fade to `screens/sample-full-page-en.png` (sample data, the Transaction journal
-  part), push-in to the row `⇄ Internal · no balance change` (Oct 28); gold outline; toast
-  `CHANGE IS NEVER INCOME`.
-  Small grey label in the corner: `Sample data`.
-- 1:30 back to the mainnet journal, gold outline on the black total row; toast
-  `MATCHES THE WALLET TO THE ZATOSHI`.
+**Picture and camera.**
+- 1:10 window mockup with `screens/sample-ledger-en-1920.png` (*Sample data*, the banner says
+  so). Push-in to the row `2026-10-20 · Expense · Coworking rent October` and its open
+  breakdown *How it was counted*.
+- 1:13 the breakdown, rebuilt in HTML at large size from `screens/hero-change-example.png`
+  (exact values), lines appear one by one:
+  `Note spent −2.50000000` →
+  `Change, not income +1.69985000` (the yellow highlighter sweeps across it) →
+  `Left the wallet −0.80015000` → rule →
+  `In the books` · `Expense −0.80000000` (red) · `Network fee −0.00015000` →
+  double rule → `Total in the books −0.80015000`.
+  Trailing zeros dimmed, exactly like the site.
+- 1:20 the grey sentence fades in under it:
+  `Many wallets show −0.80015000 ZEC as one line. In the books it is two lines: expense and fee.`
+- 1:23 back to the ledger, pan down to the row `2026-10-28 · Internal · Move between shielded
+  pools` with its yellow `Internal` tag; toast `NOT IN THE TOTALS. ITS FEE IS.`
+- 1:26 cut to the **real mainnet ledger** (new screenshot, see 04 §Assets): black box around the
+  Income row `+0.01550000 · for something · Ironwood`, then the Expense row
+  `−0.00100000 · Оплата за дизайн` ("Payment for design"); toast `MEMO = INVOICE REFERENCE`.
+- 1:31 pan to the total; toast `MAINNET · MATCHES THE WALLET TO THE ZATOSHI`.
 
 **VO.** `VO-04`.
 
-**Sound.** Soft whoosh on each pan.
+**Sound.** Soft pen ticks as each breakdown line appears, a whoosh on the pans.
 
 **Transition.** Vertical slide (like a scroll) → scene 5.
 
@@ -184,102 +199,105 @@ rising chime on the green bar.
 
 ## Scene 5. Chapter 04 / Fiat on the day (1:34–1:52)
 
-**Header.** `● 04 / FIAT` · `Fiat value on the day.` ·
-`Daily ZEC close · USD, KZT, EUR and more · monthly and yearly tax summary`
+**Header.** `04 / FIAT` · `Fiat value on the day.` ·
+`Daily ZEC close · USD, KZT, EUR and more · monthly tax summary`
 
 **Picture and camera.**
-- 1:34 `screens/mainnet-1-totals-usd.png`. The four tiles count up (rebuild the numbers as HTML
-  text on top so they can animate): `+0.01550000`, `−0.00100000`, `−0.00002000`, `0.01448000 ZEC`;
-  USD under them `$10.63`, `$0.69`, `$0.01`, `$9.93`. The black Net result tile glows gold.
-- 1:39 `screens/mainnet-4-currency-menu.png`: the currency menu opens, the cursor picks
-  `KZT Kazakhstani Tenge`.
-- 1:43 cross-fade to `screens/mainnet-5-totals-kzt.png`; outline on `₸4,920.71` and `₸4,596.89`.
-- 1:47 cross-fade to `screens/mainnet-6-tax-summary-kzt.png`; outline on the month row and on
-  `Net after fees`; toast `READY FOR THE TAX RETURN`.
+- 1:34 the totals line at the top of the ledger (`Income · Expense · Network fees = Net`),
+  rebuilt in HTML so the numbers can count up. Use the **mainnet** values:
+  `+0.01550000`, `−0.00100000`, `−0.00002000`, `= Net +0.01448000 ZEC`, with `$10.63`,
+  `$0.69`, `$0.01`, `$9.93` under them.
+- 1:39 the currency control (`Currency: $ USD US Dollar`) opens its list
+  (`screens/sample-currency-menu.png` or the new mainnet one); the cursor picks `KZT Kazakhstani Tenge`.
+- 1:42 the same totals now show tenge on top: `₸4,920.71`, `₸317.47`, `₸6.35`, `₸4,596.89`
+  (dollars stay underneath, smaller), like `screens/sample-ledger-kzt-1920.png`.
+- 1:46 the *Tax summary* opens (▸ turns ▾): table `Period · Transactions · Income · Expense ·
+  Fees · Net after fees`, `Monthly | Yearly` switch; black box around the month row; toast
+  `READY FOR THE TAX RETURN`.
 
 **VO.** `VO-05`.
 
-**Sound.** Light "count" ticks during the count-up, click on the menu.
+**Sound.** Light ticks during the count-up, click on the menu.
 
-**Transition.** Push-in to the `Excel` button → scene 6.
+**Transition.** Push-in to the `Download Excel` button → scene 6.
 
 ---
 
 ## Scene 6. Chapter 05 / Export (1:52–2:06)
 
-**Header.** `● 05 / EXPORT` · `One file for the accountant.` ·
+**Header.** `05 / EXPORT` · `One file for the accountant.` ·
 `CSV · Excel · Print / PDF · generated in the browser`
 
 **Picture and camera.**
-- 1:52 cursor clicks the black `Excel` button (gold text). A small `.xlsx` file icon flies out
-  and down.
-- 1:55 Excel window (`screens/excel-journal.png`) slides up in a window mockup; slow pan left to
-  right across the columns (date, type, amount, fee, rate, USD, memo, txid, block, pool).
-- 2:00 cross-fade to `screens/excel-tax.png`, push-in to the total; green outline; toast
-  `TOTALS MATCH THE SCREEN`.
+- 1:52 the buttons top right of the ledger: `Download ledger (CSV)` (black) and
+  `Download Excel` (outlined). The cursor clicks `Download Excel`; a small `.xlsx` file icon drops down.
+- 1:55 Excel window (`screens/excel-journal.png`) slides up in a window mockup; slow pan across
+  the columns (date, type, amount, fee, rate, USD, memo, txid, block, pool).
+- 2:00 cross-fade to `screens/excel-tax.png`, push-in to the total; black box; toast
+  `TOTALS MATCH THE SCREEN`. Small grey line: `The file contains txids. Share it only with your accountant.`
 
 **VO.** `VO-06`.
 
-**Sound.** Click, a soft "whoosh-drop" for the file.
+**Sound.** Click, a soft drop for the file.
 
-**Transition.** Fade to dark → scene 7.
+**Transition.** Fade to ink → scene 7.
 
 ---
 
 ## Scene 7. Chapter 06 / Proof numbers (2:06–2:20)
 
-**Picture.** Like `reference/zeno-15-t70s.jpg`: dark gradient `#0b0f14` → deep blue, one thin
-glowing curve across the screen.
+**Picture.** Like `reference/zeno-15-t70s.jpg`, but in our language: ink background, one thin
+horizontal white rule across the screen (a ledger line), nothing glossy.
 
 **On-screen text.** Title: `Built for real shielded payments. Verified on mainnet.`
-Four big numbers that count up one after another, each with a two-line caption:
+Four big numbers in the site's number style, each with a two-line caption:
 
 | Number | Caption | Colour |
 |---|---|---|
-| `0` | servers that see your key | green |
-| `2 / 2` | mainnet payments match the wallet | gold |
-| `96` | unit tests passing (re-check with `npm test` on the submitted commit) | white |
-| `619` | lines in our WebZjs patch | blue |
+| `0` | servers that see your key | white |
+| `2 / 2` | mainnet payments match the wallet | yellow `#F4B728` |
+| `125` | unit tests passing (re-check with `npm test` on the submitted commit) | white |
+| `619` | lines in our WebZjs patch | white |
 
-Chips under them: `Orchard · Sapling` · `USD · KZT · EUR …` · `RU · EN` · `MIT licence`.
+Small text under them: `Orchard · Sapling · Ironwood` · `USD · KZT · EUR …` · `RU · EN` · `MIT licence`.
 
 **VO.** `VO-07`.
 
 **Sound.** Build-up in the music; a hit on each number.
 
-**Transition.** Numbers slide up and fade → scene 8 (same background).
+**Transition.** The numbers slide up and fade → scene 8 (same background).
 
 ---
 
 ## Scene 8. Honest limits + team (2:20–2:36)
 
-**Picture.** Same dark background, two columns.
+**Picture.** Ink background, two columns separated by a thin rule.
 
-Left `Honest limits` (grey text, small amber dot before each line):
+Left `Honest limits` (grey text, a small yellow dot before each line):
 - `The block server sees your IP and which transactions are yours`
 - `Today's price is provisional until the day closes`
 - `Shielded pools only: transparent funds are not counted`
 
-Right `Team BAN · Kazakhstan` (four cards with an initial in a circle; no photos unless all four agree):
-- `Beka · scanner & WebZjs`
-- `Arsen · interface`
-- `Yerkhan · ledger, tests, video`
-- `Nazar · captain, wallet, deploy`
+Right `Team BAN · Kazakhstan`, written like ledger rows (name left, role right, hairline under each):
+- `Beka` · `scanner & WebZjs`
+- `Arsen` · `interface`
+- `Yerkhan` · `ledger, tests, video`
+- `Nazar` · `captain, wallet, deploy`
 
 **VO.** `VO-08`.
 
-**Transition.** Cards fade, the gold coin rises from the centre → scene 9.
+**Transition.** Wipe to white paper → scene 9.
 
 ---
 
 ## Scene 9. Outro (2:36–2:50)
 
-**Picture.** Like `reference/zeno-16-t75s.jpg`. Dark gradient, one thin glowing curve, gold coin
-logo in the centre, `Zcash Ledger` under it (large), tagline
-`Give your accountant a key that can see, never spend.`
-Two link boxes in monospace:
+**Picture.** White paper, like the top of the site. Yellow coin logo and `Zcash Ledger`, then
+the headline in big bold ink: `Books from a key that can see, but never spend.` with the
+yellow marker under `never spend`. Under a thin black rule, two links in the site's small
+underlined style:
 `ban-team-zcash.netlify.app` · `github.com/Nazarbek01/BAN-team-Zcash`
-Bottom, tiny, letter-spaced caps: `ZCASH BUILD WEEKEND · PAYMENTS, FINANCE & COMMERCE`
+Bottom, small grey caps, letter-spaced: `ZCASH BUILD WEEKEND · PAYMENTS, FINANCE & COMMERCE`
 
 **VO.** `VO-09` at 2:38.
 

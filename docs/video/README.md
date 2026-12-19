@@ -18,6 +18,10 @@ Deadline: the video is posted in the Telegram topic **t.me/zcashkz/595** by
 | 5 | [05-style-and-craft.md](05-style-and-craft.md) | Design and motion rules (the "skills"): grid, type, colour, callouts, timing, anti-cheap rules |
 | 6 | [06-checklist.md](06-checklist.md) | What must be true before the video is posted |
 
+The site's look is the **"Saldo" design** (white paper, black ink, Golos Text, Zcash yellow
+only as a highlighter). The video copies Zeno's structure and camera work but must look like
+our site: see 05-style-and-craft.md.
+
 Pictures:
 - `reference/`: 16 stills from the reference video (`zeno-NN-tXXs.jpg`, the number after `t` is
   the second) and `zeno-contact-sheet.jpg` (one frame every 2.5 s, read left to right).
