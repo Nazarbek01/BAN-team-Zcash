@@ -1,5 +1,5 @@
 diff --git a/crates/webzjs-wallet/src/bindgen/transaction_history.rs b/crates/webzjs-wallet/src/bindgen/transaction_history.rs
-index 85efabb..bb03248 100644
+index 9775e10..7fa0d5a 100644
 --- a/crates/webzjs-wallet/src/bindgen/transaction_history.rs
 +++ b/crates/webzjs-wallet/src/bindgen/transaction_history.rs
 @@ -4,7 +4,7 @@
@@ -109,7 +109,7 @@ index 85efabb..bb03248 100644
                  confirmations,
                  status,
 diff --git a/crates/webzjs-wallet/src/bindgen/wallet.rs b/crates/webzjs-wallet/src/bindgen/wallet.rs
-index 7b29651..12ed1f7 100644
+index 599dd8a..c800b4b 100644
 --- a/crates/webzjs-wallet/src/bindgen/wallet.rs
 +++ b/crates/webzjs-wallet/src/bindgen/wallet.rs
 @@ -18,12 +18,14 @@ use zcash_address::ZcashAddress;
@@ -129,7 +129,7 @@ index 7b29651..12ed1f7 100644
  
  pub type MemoryWallet<T> = Wallet<MemoryWalletDb<Network>, T>;
  pub type AccountId = <MemoryWalletDb<Network> as WalletRead>::AccountId;
-@@ -594,6 +596,61 @@ impl WebWallet {
+@@ -607,6 +609,62 @@ impl WebWallet {
          )
      }
  
@@ -147,7 +147,8 @@ index 7b29651..12ed1f7 100644
 +            let db = self.inner.db.read().await;
 +            let mut out = Vec::new();
 +            for txid in db.tx_table().keys() {
-+                if db.get_transaction(*txid)?.is_none() {
++                // The memory store returns Err (not Ok(None)) for txs seen only in compact blocks.
++                if !matches!(db.get_transaction(*txid), Ok(Some(_))) {
 +                    out.push(*txid);
 +                }
 +            }
