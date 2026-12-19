@@ -23,14 +23,30 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-export const fmtZec = (n: number, signed = false): string => {
-  const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
-  if (!signed || n === 0) return n < 0 ? `-${s}` : s;
-  return n > 0 ? `+${s}` : `−${s}`;
-};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
+  eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  eyeOff: ['M3 3l18 18', 'M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2', 'M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6'],
+  warn: ['M12 3l10 18H2z', 'M12 10v5', 'M12 18v.01'],
+} as const;
 
-export const fmtUsd = (n: number | null): string =>
-  n == null ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+/** Stroke icon built with DOM APIs (no innerHTML). Always decorative: label the button instead. */
+export function icon(name: keyof typeof ICONS): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', 'icon');
+  for (const d of ICONS[name]) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
 
 export function download(filename: string, content: string, mime: string) {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
