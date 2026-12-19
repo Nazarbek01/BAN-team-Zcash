@@ -23,7 +23,8 @@ export function taxStatement(
 
   const first = periods[0].firstDate;
   const last = periods[periods.length - 1].lastDate;
-  const range = t('tax.range', { from: fmtDate(first), to: fmtDate(last) });
+  const dates = first === last ? fmtDate(first) : `${fmtDate(first)} – ${fmtDate(last)}`;
+  const range = t('tax.range', { dates });
   const toggle = (value: Grouping) => h('button', {
     type: 'button', 'aria-pressed': String(grouping === value),
     onclick: () => { if (grouping !== value) changeGrouping(value); },

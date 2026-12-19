@@ -56,7 +56,6 @@ export function mountApp(root: HTMLElement) {
   let busy: { pct: number | null; message: string } | null = null;
   let runId = 0;
   let lastSource: Source = 'webzjs';
-  let lastFile: File | null = null;
   let keyVisible = false;
   let keyErasedAfterScan = false;
   const filter = { from: '', to: '' };
@@ -176,6 +175,11 @@ export function mountApp(root: HTMLElement) {
   // ---------- actions ----------
   function submit() {
     if (busy) return;
+    // Preserve the explanation when blur has already erased sensitive input.
+    if (!keyPresent() && (errors.key?.key === 'err.keySpend' || errors.key?.key === 'err.seed')) {
+      keyInput.focus();
+      return;
+    }
     const k = validateKey();
     const b = validateBirthday(k.ok ? k.network : keyNetwork());
     if (!k.ok) { keyInput.focus(); return; }
@@ -185,9 +189,9 @@ export function mountApp(root: HTMLElement) {
 
   async function run(source: Source, file?: File) {
     if (busy) return; // B15: a double click never starts two scans
+    toast.textContent = '';
     const id = ++runId;
     lastSource = source;
-    if (file) lastFile = file;
     failure = null;
 
     let scanner: Scanner;
@@ -203,8 +207,8 @@ export function mountApp(root: HTMLElement) {
       birthdayHeight = b.height;
       scanner = getScanner('webzjs');
     } else if (source === 'import') {
-      if (!lastFile) return;
-      scanner = new ImportScanner(lastFile);
+      if (!file) return;
+      scanner = new ImportScanner(file);
     } else {
       scanner = getScanner('sample');
     }
@@ -235,7 +239,7 @@ export function mountApp(root: HTMLElement) {
         }
       }
       if (id !== runId) return;
-      data = { txs, prices, network, source, fileName: lastFile?.name, overrides: {} };
+      data = { txs, prices, network, source, fileName: file?.name, overrides: {} };
       filter.from = '';
       filter.to = '';
       busy = null;
@@ -278,6 +282,8 @@ export function mountApp(root: HTMLElement) {
   }
 
   function newScan() {
+    toast.textContent = '';
+    errors.key = errors.bd = undefined;
     data = null;
     view = 'form';
     failure = null;
@@ -311,7 +317,7 @@ export function mountApp(root: HTMLElement) {
     const switcher = h('div', { class: 'lang', role: 'group', 'aria-label': t('lang.label') },
       ...LANGS.map((l: Lang) => h('button', {
         type: 'button', class: 'lang-btn', lang: l, 'aria-pressed': String(l === getLang()),
-        onclick: () => { if (l !== getLang()) { setLang(l); render(); } },
+        onclick: () => { if (l !== getLang()) { toast.textContent = ''; setLang(l); render(); } },
       }, LANG_LABEL[l])));
     return h('header', { class: 'top' },
       h('div', { class: 'brand' },
