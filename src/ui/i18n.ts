@@ -131,7 +131,7 @@ const en = {
   'res.new': 'New scan',
   'net.main': 'mainnet',
   'net.test': 'testnet',
-  'sample.banner': 'Sample data',
+  'sample.banner': 'Demo mode: sample data.',
   'sample.bannerText': 'An invented design studio with illustrative prices. Paste a real viewing key to see your own books.',
 
   'totals.title': 'Totals for the period',
@@ -365,7 +365,7 @@ const ru: Dict = {
   'res.new': 'Новый скан',
   'net.main': 'mainnet',
   'net.test': 'testnet',
-  'sample.banner': 'Пример данных',
+  'sample.banner': 'Демо-режим: пример данных.',
   'sample.bannerText': 'Вымышленная дизайн-студия, курсы для примера. Вставьте настоящий ключ просмотра, чтобы увидеть свои операции.',
 
   'totals.title': 'Итоги за период',
