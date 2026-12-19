@@ -60,7 +60,7 @@
 ```
 
 - Стек: Vite + TypeScript без фреймворка, Vitest. Каркас уже собран Claude в соседнем треде (ветка `claude/project-thread-nfppuo`, демо-режим работает), этот план лежит поверх него. D мержит в `main` первым делом.
-- WebZjs: форк [red-dev-inc/WebZjs](https://github.com/red-dev-inc/WebZjs) (NU6.3, пул Ironwood). Собранный WASM коммитим в `public/webzjs/`, остальным Rust не нужен.
+- WebZjs: форк [red-dev-inc/WebZjs](https://github.com/red-dev-inc/WebZjs) ветка `feat/nu7-portable-keys`, коммит `9ad0a58` (zcash_client_backend 0.25, NU7). Собранный WASM (~58 МБ) уже в `public/webzjs/` (PR 1 от Беки), остальным Rust не нужен.
 - Прокси lightwalletd: в коде основной `https://zjs.zec.rocks` (`src/chain/config.ts`), запасной `https://zcash-mainnet.chainsafe.dev` (указан в README WebZjs). Оба проверяем с домена Netlify в 16:00. Прокси должен пропускать CORS-заголовки `x-grpc-web`, `content-type`, `x-user-agent`.
 - Хостинг: **Netlify**, потому что нужны `Cross-Origin-Opener-Policy: same-origin` и `Cross-Origin-Embedder-Policy: require-corp` (SharedArrayBuffer). Заголовки уже в `netlify.toml`, CSP в `vite.config.ts`.
 
@@ -68,7 +68,7 @@
 1. **`value` в истории WebZjs это не изменение баланса.** В `bindgen/transaction_history.rs` value = сумма полученных нот − сумма `sent_notes`; потраченные входы не учитываются, `fee` не заполняется, неизвестное помечается как `Received`. Поэтому `tx_type` из WebZjs **не используем**. Наш патч отдаёт свои поля (§6), а тип считает ledger.
 2. **`sync()` не загружает полные tx.** Без этого нет мемо, исходящих сумм и комиссий. Патч A: цикл `transaction_data_requests()` → `GetTransaction` → `decrypt_and_store_transaction`.
 3. **Нет колбэка прогресса:** опрос `get_wallet_summary()` раз в 2 с. История пагинирована (`has_more`).
-4. **NU7 на mainnet с 06.11.2026, форк закреплён на NU6.3.** Проверка в 13:00 чтением кода (§8), не сборкой. Не тянет → testnet (правила разрешают).
+4. ~~NU7~~ **Решено (сб 13:10):** на `9ad0a58` WASM грузится, `sync()` и `enhance_transactions()` проходят на mainnet после NU7 (tip 3 692 608) и testnet, проверено в Chromium на пустом UFVK.
 5. Без birthday WebZjs берёт tip−100 и молча возвращает пустую историю. Birthday обязателен.
 
 ## 5. Роли
@@ -137,10 +137,10 @@ Ledger (B) только переводит `RawTx` в журнал: катего
 |---|---|---|
 | **Сб 12:30** | Бека и Арсен начинают сборку WASM (`docs/BUILD-WASM.md`). D начинает покупку ZEC для тестового кошелька | все |
 | Сб 12:30–14:00 | D мержит каркас, у всех `npm run dev`. A и C начинают сборку WASM параллельно | все |
-| **Сб 13:00** | A проверяет по коду: поддерживает ли закреплённая версия librustzcash параметры NU7. Нет → сразу ищет новее форк или переходим на testnet | A |
+| ~~Сб 13:00~~ | ✓ NU7: форк `9ad0a58` работает на свежих блоках | A |
 | **Сб 14:00** | **Чекпоинт 1:** `src/types.ts` заморожен (версия §6) | D |
 | **Сб 15:00** | ZEC не пришёл → тестовый кошелёк на testnet (faucet) | D |
-| **Сб 15:30** | **Чекпоинт сборки:** WASM собран (у A или C) или ошибка в чате | A, C |
+| ~~Сб 15:30~~ | ✓ WASM собран и лежит в репо (PR 1). Освободившееся время: A проверяет маппинг на тестовом кошельке, C занимается UI | A, C |
 | **Сб 16:00** | Скелет на Netlify с COOP/COEP и CSP; WASM грузится, прокси и API цен не режутся с этого домена | D |
 | **Сб 17:00** | Тестовый кошелёк: ≥ 3 tx с мемо (входящий, исходящий со сдачей, перевод себе), `fixtures/expected.md` и `fixtures/testwallet.json`. Демо-режим уже есть в каркасе, C доводит его до вида «Sample data». `buildReport` и `toCsv` с тестами | D, C, B |
 | Сб 17:00–18:00 | B: `ImportScanner` | B |
@@ -163,13 +163,13 @@ Ledger (B) только переводит `RawTx` в журнал: катего
 
 | Риск | Что делаем |
 |---|---|
-| WASM не собирается | Двое собирают параллельно (A и C), в облаке Claude сборка заблокирована. Чекпоинт 15:30, потом План Б |
+| ~~WASM не собирается~~ | Решено: собранный WASM в репо. Риск теперь в размере (58 МБ): проверить загрузку с Netlify в 16:00 |
 | A не успевает патч | Разделённый go/no-go: простой sync к 19:00 сб, патч к 10:00 вс |
-| Форк не сканирует блоки после NU7 | Проверка кода в 13:00, иначе testnet |
+| ~~Форк не сканирует после NU7~~ | Решено, `9ad0a58` |
 | ZEC для кошелька долго покупать | Старт в 12:30, в 15:00 переход на testnet |
 | Zodl не выдаёт UFVK | Zingo или YWallet, или вывести UFVK офлайн через webzjs-keys (`create_account_view_ufvk`) |
 | Прокси lightwalletd лежит или без CORS | Два адреса, проверка с домена Netlify в 16:00 |
-| API цен режется (CORS, COEP, лимит) | Статичный `public/prices/zec-daily.json` (USD, KZT) в репо как основной источник |
+| API цен режется (CORS, COEP, лимит) | CryptoCompare теперь требует ключ, поэтому в коде CoinGecko (без ключа, последние 365 дней) + Binance для старых дат (в США заблокирован). Плюс статичный `public/prices/zec-daily.json` (USD, KZT) в репо как основной источник |
 | Живой sync слишком долгий для видео | Записанный реальный sync, ускоренный, с надписью на экране. Sample data никогда не выдаём за живой скан |
 
 ## 10. Приватность и безопасность
