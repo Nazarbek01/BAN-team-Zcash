@@ -1,0 +1,137 @@
+diff --git a/crates/webzjs-wallet/src/bindgen/transaction_history.rs b/crates/webzjs-wallet/src/bindgen/transaction_history.rs
+index 85efabb..0138083 100644
+--- a/crates/webzjs-wallet/src/bindgen/transaction_history.rs
++++ b/crates/webzjs-wallet/src/bindgen/transaction_history.rs
+@@ -4,7 +4,7 @@
+ use serde::{Deserialize, Serialize};
+ use std::collections::BTreeMap;
+ use wasm_bindgen::prelude::*;
+-use zcash_client_backend::data_api::TransactionStatus;
++use zcash_client_backend::data_api::{TransactionStatus, WalletRead};
+ use zcash_client_memory::MemoryWalletDb;
+ use zcash_protocol::consensus::BlockHeight;
+ use zcash_protocol::TxId;
+@@ -326,6 +326,24 @@ pub fn extract_transaction_history(
+                 _ => TransactionStatusType::Pending,
+             };
+ 
++            // Zcash Ledger: fee is only known (and only ours) when we created the tx,
++            // i.e. outgoing notes were recovered, and the full tx is stored.
++            let fee = if acc.sent_value > 0 {
++                db.get_transaction(txid)
++                    .ok()
++                    .flatten()
++                    .and_then(|tx| {
++                        tx.fee_paid(|_| {
++                            Ok::<_, zcash_protocol::value::BalanceError>(None)
++                        })
++                        .ok()
++                        .flatten()
++                    })
++                    .map(u64::from)
++            } else {
++                acc.fee
++            };
++
+             // Combine memos
+             let memo = if acc.memos.is_empty() {
+                 None
+@@ -340,13 +358,13 @@ pub fn extract_transaction_history(
+                 .map(|t| t as u64);
+ 
+             TransactionHistoryEntry {
+-                txid: hex::encode(txid.as_ref()),
++                txid: txid.to_string(),
+                 tx_type,
+                 value: match tx_type {
+                     TransactionType::Shielded => acc.received_value as i64,
+                     _ => net_value,
+                 },
+-                fee: acc.fee,
++                fee,
+                 block_height: block_height_u32,
+                 confirmations,
+                 status,
+diff --git a/crates/webzjs-wallet/src/bindgen/wallet.rs b/crates/webzjs-wallet/src/bindgen/wallet.rs
+index 7b29651..12ed1f7 100644
+--- a/crates/webzjs-wallet/src/bindgen/wallet.rs
++++ b/crates/webzjs-wallet/src/bindgen/wallet.rs
+@@ -18,12 +18,14 @@ use zcash_address::ZcashAddress;
+ use zcash_client_backend::data_api::{AccountPurpose, InputSource, WalletRead, Zip32Derivation};
+ use zcash_client_backend::proto::service::{
+     compact_tx_streamer_client::CompactTxStreamerClient, BlockId, BlockRange, ChainSpec,
+-    TransparentAddressBlockFilter,
++    TransparentAddressBlockFilter, TxFilter,
+ };
+ use zcash_client_memory::MemoryWalletDb;
+ use zcash_keys::encoding::AddressCodec;
+ use zcash_keys::keys::{UnifiedAddressRequest, UnifiedFullViewingKey};
+-use zcash_primitives::transaction::TxId;
++use zcash_client_backend::data_api::wallet::decrypt_and_store_transaction;
++use zcash_primitives::transaction::{Transaction, TxId};
++use zcash_protocol::consensus::{BlockHeight, BranchId};
+ 
+ pub type MemoryWallet<T> = Wallet<MemoryWalletDb<Network>, T>;
+ pub type AccountId = <MemoryWalletDb<Network> as WalletRead>::AccountId;
+@@ -594,6 +596,61 @@ impl WebWallet {
+         )
+     }
+ 
++    /// Zcash Ledger addition.
++    ///
++    /// Compact-block scanning only trial-decrypts the first bytes of each output, so it
++    /// finds incoming notes and spends, but not memos, not what was paid to others and not
++    /// fees. This downloads every wallet transaction in full (lightwalletd `GetTransaction`)
++    /// and decrypts it with the viewing key (incoming + outgoing viewing keys), which fills
++    /// in memos and sent notes. Call it after `sync()`. Returns how many txs were enhanced.
++    ///
++    /// Privacy: the lightwalletd server learns which txids belong to this wallet.
++    pub async fn enhance_transactions(&self) -> Result<u32, Error> {
++        let txids: Vec<TxId> = {
++            let db = self.inner.db.read().await;
++            let mut out = Vec::new();
++            for txid in db.tx_table().keys() {
++                if db.get_transaction(*txid)?.is_none() {
++                    out.push(*txid);
++                }
++            }
++            out
++        };
++        let tip = self.get_latest_block().await? as u32;
++        let mut client = self.client();
++        let mut enhanced = 0u32;
++        for txid in txids {
++            let raw = client
++                .get_transaction(TxFilter {
++                    block: None,
++                    index: 0,
++                    hash: txid.as_ref().to_vec(),
++                })
++                .await?
++                .into_inner();
++            // 0 = mempool, u64::MAX = mined on a fork (see RawTransaction docs).
++            let mined_height = match raw.height {
++                0 | u64::MAX => None,
++                h => Some(BlockHeight::from_u32(h as u32)),
++            };
++            let branch_id = BranchId::for_height(
++                &self.inner.network,
++                mined_height.unwrap_or(BlockHeight::from_u32(tip + 1)),
++            );
++            let tx = match Transaction::read(&raw.data[..], branch_id) {
++                Ok(tx) => tx,
++                Err(e) => {
++                    tracing::warn!("could not parse tx {}: {}", txid, e);
++                    continue;
++                }
++            };
++            let mut db = self.inner.db.write().await;
++            decrypt_and_store_transaction(&self.inner.network, &mut *db, &tx, mined_height)?;
++            enhanced += 1;
++        }
++        Ok(enhanced)
++    }
++
+     ///////////////////////////////////////////////////////////////////////////////////////
+     // lightwalletd gRPC methods
+     ///////////////////////////////////////////////////////////////////////////////////////

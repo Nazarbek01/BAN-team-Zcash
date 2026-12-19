@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env*
+!.env.example
+*.log
+.DS_Store
+# Never commit keys or seeds
+*.key
+secrets/
+.webzjs-build/
