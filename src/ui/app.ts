@@ -14,7 +14,7 @@ import {
 } from './book';
 import { download, h, icon } from './dom';
 import {
-  fmtDate, fmtInt, getLang, LANG_LABEL, LANG_NAME, LANGS, plural, setLang, t,
+  fmtDate, fmtInt, getLang, LANG_LABEL, LANG_NAME, LANGS, locale, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
 import { taxStatement } from './tax';
@@ -46,6 +46,8 @@ interface Failure {
   kind: FailKind; detail: string; keyErased: boolean; source: Source;
   stage?: ScanProgress['stage']; lastStep?: string; network: Network; fileName?: string;
   invalidRow?: TransactionError; tooBigMb?: number;
+  /** The WASM scanner itself did not load: nothing reached the block server (I18-2-06, QF2-01). */
+  wasmLoad?: boolean;
 }
 interface FieldError { key: Key; vars?: Record<string, string | number> }
 
@@ -71,6 +73,7 @@ const PAGE = 200;
 const MAX_FILE_MB = 20;
 /** Before 2016 there was no Zcash: a year like 0002 means the user is still typing. */
 const MIN_YEAR = 2016;
+const ZCASH_LAUNCH = '2016-10-28';
 
 // ---------- sample rates: fully offline and stable (no fetch, never a fallback guess) ----------
 /** USD/KZT of the National Bank of Kazakhstan on the sample days (from public/prices/zec-daily.json). */
@@ -138,14 +141,6 @@ const hostOf = (n: Network) => new URL(LIGHTWALLETD_URL[n]).host;
 const zatOf = (zec: number) => BigInt(Math.round(zec * 1e8));
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-/** t() with some placeholders filled by DOM nodes (e.g. a <code> or a no-wrap file name). */
-function tn(key: Key, vars: Record<string, string | number>, nodes: Record<string, Node>): (Node | string)[] {
-  return t(key, vars).split(/(\{\w+\})/).filter(Boolean).map((part) => {
-    const m = /^\{(\w+)\}$/.exec(part);
-    return m && nodes[m[1]] ? nodes[m[1]] : part;
-  });
-}
-
 /** Where the chain module throws a wrapped import error, its message is in e.cause. */
 const causeOf = (e: unknown): string => {
   const c = e instanceof Error ? (e as Error & { cause?: unknown }).cause : undefined;
@@ -211,8 +206,9 @@ export function mountApp(root: HTMLElement) {
   let toastTimer = 0;
 
   // ---------- results: the period control is built once, so typing a date never loses focus ----------
-  const fFrom = h('input', { id: 'f-from', type: 'date', min: `${MIN_YEAR}-01-01` });
-  const fTo = h('input', { id: 'f-to', type: 'date', min: `${MIN_YEAR}-01-01` });
+  // A11-2-03: Zcash launched on 2016-10-28; nothing can be dated after today.
+  const fFrom = h('input', { id: 'f-from', type: 'date', min: ZCASH_LAUNCH });
+  const fTo = h('input', { id: 'f-to', type: 'date', min: ZCASH_LAUNCH });
   const periodText = h('span', { class: 'p-text' });
   const periodToggle = h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'period-fields' });
   const periodReset = h('button', { type: 'button', class: 'link', hidden: true });
@@ -340,6 +336,8 @@ export function mountApp(root: HTMLElement) {
     for (const i of [fFrom, fTo]) {
       // A keyboard user types the year digit by digit: «0002» is not a period yet (M-15).
       if (i.value && Number(i.value.slice(0, 4)) < MIN_YEAR) return;
+      // A fifth year digit («20267») is a typo in progress too.
+      if (i.value && !/^\d{4}-/.test(i.value)) return;
     }
     if (filter.from === fFrom.value && filter.to === fTo.value) return;
     filter.from = fFrom.value;
@@ -418,7 +416,7 @@ export function mountApp(root: HTMLElement) {
       if (!file) return;
       const mb = file.size / 1024 / 1024;
       if (mb > MAX_FILE_MB) {
-        failure = { kind: 'import', detail: '', keyErased: false, source, network, fileName: file.name, tooBigMb: Math.ceil(mb) };
+        failure = { kind: 'import', detail: '', keyErased: false, source, network, fileName: file.name, tooBigMb: Math.round(mb * 10) / 10 };
         showFailure();
         return;
       }
@@ -489,8 +487,10 @@ export function mountApp(root: HTMLElement) {
       const detail = e instanceof TransactionError ? scrub(e.message) : '';
       const erased = source === 'webzjs';
       if (erased) eraseKey();
+      const wasmLoad = source === 'webzjs' && busy?.stage === 'init'
+        && (kind === 'wasm' || kind === 'isolation' || /wasm is not installed|webassembly|instantiate|\.wasm\b/i.test(raw));
       failure = {
-        kind, detail, keyErased: erased, source, stage: busy?.stage, network, fileName: file?.name,
+        kind, detail, keyErased: erased, source, stage: busy?.stage, network, fileName: file?.name, wasmLoad,
         lastStep: busy?.detail ? scrub(busy.detail) : undefined,
         invalidRow: e instanceof TransactionError ? e : undefined,
       };
@@ -543,6 +543,12 @@ export function mountApp(root: HTMLElement) {
     keyInput.focus();
   }
 
+  /** From a result (e.g. the testnet note): the sample, after the same check as «Новый скан». */
+  function openSample() {
+    if (busy || (hasOverrides() && !confirm(t('ovr.confirm')))) return;
+    void run('sample');
+  }
+
   function editBirthday() {
     newScan();
     if (view !== 'form') return;
@@ -579,13 +585,17 @@ export function mountApp(root: HTMLElement) {
   function header() {
     const switcher = h('div', { class: 'lang', role: 'group', 'aria-label': t('lang.label') },
       ...LANGS.map((l: Lang) => h('button', {
-        type: 'button', lang: l, 'aria-pressed': String(l === getLang()), 'aria-label': LANG_NAME[l],
+        type: 'button', lang: l, 'aria-pressed': String(l === getLang()),
+        // WCAG 2.5.3: the accessible name contains the visible text («Русский (RU)»).
+        'aria-label': `${LANG_NAME[l]} (${LANG_LABEL[l]})`,
         onclick: () => {
           if (l === getLang()) return;
           // Keep the place on the page and the focus on the switcher (M-20).
           const y = window.scrollY;
           toast.textContent = '';
           setLang(l);
+          // PF2-01: a language switch repaints every painted row; start again from the first page.
+          if (shown > PAGE) shown = PAGE;
           render();
           window.scrollTo(0, y);
           root.querySelector<HTMLButtonElement>(`.lang button[lang="${l}"]`)?.focus({ preventScroll: true });
@@ -610,7 +620,7 @@ export function mountApp(root: HTMLElement) {
       h('div', { class: 'wrap grid' },
         h('a', { href: REPO_URL, rel: 'noopener noreferrer' }, t('foot.code')),
         h('a', { href: `${REPO_URL}/blob/main/webzjs/ledger.patch`, rel: 'noopener noreferrer' }, t('foot.patch')),
-        h('span', {}, t('foot.rates')),
+        view === 'results' && data?.network === 'test' ? null : h('span', {}, t('foot.rates')),
         sha ? h('a', { href: `${REPO_URL}/commit/${COMMIT}`, rel: 'noopener noreferrer' }, t('foot.build', { sha }))
           : h('span', {}, t('foot.dev')),
       ),
@@ -744,8 +754,10 @@ export function mountApp(root: HTMLElement) {
       return (['scan.st.init', 'scan.st.syncing', 'scan.st.enhancing'] as Key[])
         .map((key, i) => ({ key, done: i < idx, now: i === idx }));
     }
+    // UX2-04: sample rates are constants, so the sample has one step.
+    if (busy.source === 'sample') return [{ key: 'scan.st.sample', done: false, now: true }];
     const idx = busy.stage === 'reading' || busy.stage === 'done' ? 1 : 0;
-    return ([busy.source === 'sample' ? 'scan.st.sample' : 'scan.st.import', 'scan.st.rates'] as Key[])
+    return (['scan.st.import', 'scan.st.rates'] as Key[])
       .map((key, i) => ({ key, done: i < idx, now: i === idx }));
   }
 
@@ -852,10 +864,17 @@ export function mountApp(root: HTMLElement) {
       h('dl', {}, ...items.map(([k, v]) => h('div', {}, h('dt', {}, t(k)), h('dd', {}, v)))));
   }
 
-  /** Stage name for the developer list; a network failure before any block means the server (SC-04). */
+  /**
+   * Stage name for the developer list. In «init» the scanner loads WASM, checks the key, then asks the
+   * server for the tip: name the part that failed (SC-04, SC2-01, I18-2-06).
+   */
   function stageName(f: Failure): string | null {
     if (!f.stage) return null;
-    if (f.kind === 'network' && f.stage === 'init') return t('stage.connect');
+    if (f.stage === 'init') {
+      if (f.wasmLoad) return t('scan.st.init');
+      if (f.kind === 'key') return t('stage.key');
+      if (f.kind === 'network') return t('stage.connect');
+    }
     return t(f.stage === 'init' ? 'scan.st.init' : f.stage === 'syncing' ? 'scan.st.syncing' : 'scan.st.enhancing');
   }
 
@@ -866,7 +885,7 @@ export function mountApp(root: HTMLElement) {
       items.push(['side.server', `https://${hostOf(f.network)}`], ['side.net', t(f.network === 'main' ? 'net.main' : 'net.test')]);
       const st = stageName(f);
       if (st) items.push(['side.stage', st]);
-      items.push(['side.sent', t('side.sentVal')]);
+      items.push(['side.sent', t(f.wasmLoad ? 'side.sentNone' : 'side.sentVal')]);
       // The chain's own progress line, untranslated on purpose (M-11).
       if (f.lastStep) items.push(['side.lastStep', h('span', { lang: 'en' }, f.lastStep)]);
     } else {
@@ -899,19 +918,27 @@ export function mountApp(root: HTMLElement) {
       rest.push(sampleAct, { key: 'res.new', run: () => newScan() });
     }
 
-    let todo: (Node | string)[];
-    if (f.tooBigMb) todo = [t('err.fileTooBig', { n: fmtInt(f.tooBigMb), max: MAX_FILE_MB })];
-    else if (f.invalidRow) {
-      todo = [f.invalidRow.field === 'row'
+    // QD2-03, UX2-02: the reason on its own «Ошибка:» line, then an action under «Что сделать:».
+    let reason: string | null = null;
+    let todo: string;
+    if (f.tooBigMb) {
+      reason = t('err.fileTooBig', { n: new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(f.tooBigMb), max: MAX_FILE_MB });
+      todo = t('fail.do.tooBig', { max: MAX_FILE_MB });
+    } else if (f.invalidRow) {
+      reason = f.invalidRow.field === 'row'
         ? t('err.rowNotObject', { row: f.invalidRow.row })
-        : t('err.rowField', { row: f.invalidRow.row, field: f.invalidRow.field })];
-    } else todo = [t(`fail.do.${f.kind}` as Key)];
+        : t('err.rowField', { row: f.invalidRow.row, field: f.invalidRow.field });
+      todo = t('fail.do.importRow');
+    } else todo = t(`fail.do.${f.kind}` as Key);
+    const title: Key = f.tooBigMb ? 'fail.title.tooBig'
+      : f.wasmLoad && f.kind !== 'wasm' && f.kind !== 'isolation' ? 'fail.title.wasmLoad' : `fail.title.${f.kind}` as Key;
 
     return h('section', { class: 'wrap state grid', 'aria-labelledby': 'fail-title' },
-      h('h1', { class: 'h2 t', id: 'fail-title', tabindex: '-1' }, t(f.tooBigMb ? 'fail.title.tooBig' : `fail.title.${f.kind}` as Key)),
+      h('h1', { class: 'h2 t', id: 'fail-title', tabindex: '-1' }, t(title)),
       h('p', { class: 'what' }, t(what)),
       h('div', { class: 'do', role: 'alert' },
-        h('p', { class: 'todo' }, h('b', {}, t('todo')), ' ', ...todo),
+        reason ? h('p', { class: 'reason' }, h('b', {}, t('err.prefix')), ' ', reason) : null,
+        h('p', { class: 'todo' }, h('b', {}, t('todo')), ' ', todo),
         // fail.whatScan already says the key was erased (M-33).
         h('div', { class: 'actions' },
           h('button', { type: 'button', class: 'btn primary', onclick: primary.run }, t(primary.key)),
@@ -1020,7 +1047,12 @@ export function mountApp(root: HTMLElement) {
     const labels = periodFields.querySelectorAll('label');
     labels[0].textContent = t('filter.from');
     labels[1].textContent = t('filter.to');
-    for (const i of [fFrom, fTo]) i.lang = L;
+    const today = new Date().toISOString().slice(0, 10);
+    const reversed = Boolean(filter.from && filter.to && filter.from > filter.to);
+    for (const i of [fFrom, fTo]) { i.lang = L; i.max = today; }
+    // A11-2-04: a reversed range marks the field and points at the message.
+    fTo.setAttribute('aria-invalid', String(reversed));
+    if (reversed) fTo.setAttribute('aria-describedby', 'period-msg'); else fTo.removeAttribute('aria-describedby');
   }
 
   function paintReport() {
@@ -1066,7 +1098,9 @@ export function mountApp(root: HTMLElement) {
       type: 'button', class: 'btn primary', disabled: !report.rows.length, onclick: () => exportCsv(d),
     }, t(sample ? 'csv.buttonSample' : 'csv.button'));
     const newBtn = h('button', { type: 'button', class: 'btn', onclick: () => newScan() }, t('res.new'));
-    forgetBtn = h('button', { type: 'button', class: 'btn danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
+    // SC2-02: a file or the sample used no key, so there is nothing to forget.
+    forgetBtn = d.source === 'webzjs'
+      ? h('button', { type: 'button', class: 'btn danger', onclick: forget, hidden: !keyPresent() }, t('forget.button')) : null;
 
     phEl.replaceChildren(h('div', { class: 'wrap ph grid' },
       h('div', { class: 't' },
@@ -1081,8 +1115,7 @@ export function mountApp(root: HTMLElement) {
         h('div', { class: 'a-row' }, forgetBtn, newBtn, csvBtn),
         h('p', { class: 'hint' }, t('csv.warn')),
         // M-02: the CSV has pending rows that the screen totals leave out; say it next to the button.
-        pendingInCsv ? h('p', { class: 'hint csv-pend' },
-          ...tn('csv.pendingNote', { n: fmtInt(pendingInCsv) }, { status: h('code', { lang: 'en' }, 'status=pending') })) : null),
+        pendingInCsv ? h('p', { class: 'hint csv-pend' }, t('csv.pendingNote', { n: fmtInt(pendingInCsv) })) : null),
     ));
 
     preEl.replaceChildren();
@@ -1093,7 +1126,7 @@ export function mountApp(root: HTMLElement) {
       // Nothing for this period, or nothing at all because every transaction expired (M-13).
       const set = !!(filter.from || filter.to);
       const msg = reversed ? t('err.period') : set ? t('empty.period') : t('empty.allExpired', { n: fmtInt(c.expired) });
-      parts.push(h('div', { class: 'wrap' }, h('div', { class: 'empty-period', role: 'status' },
+      parts.push(h('div', { class: 'wrap' }, h('div', { class: 'empty-period', role: 'status', id: 'period-msg' },
         h('p', {}, msg), set ? resetBtn() : null)));
       if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cur.byId));
       bodyEl.replaceChildren(...parts.filter(Boolean) as HTMLElement[]);
@@ -1132,7 +1165,9 @@ export function mountApp(root: HTMLElement) {
     }
     const provisional = report.rows.filter((r) => r.provisionalPrice && (r.amountZec || r.feeZec)).length;
     if (provisional) notes.push(t('price.provisionalNote', { n: plural('tx', provisional) }));
-    const notesEl = notes.length ? h('p', { class: 'hint sum-notes', id: 'sum-notes' }, notes.join(' ')) : null;
+    const notesEl = notes.length ? h('p', { class: 'hint sum-notes', id: 'sum-notes' }, notes.join(' '),
+      // ZJ2-01: the live testnet path has no fiat; one click shows what the books look like with it.
+      testnet ? h('span', {}, ' ', h('button', { type: 'button', class: 'link inline', onclick: () => openSample() }, t('net.sampleLink'))) : null) : null;
 
     if (!book.lines.length) {
       // Only pending rows: no all-zero equation, no empty table (M-28).
@@ -1174,14 +1209,21 @@ export function mountApp(root: HTMLElement) {
       box.append(skip, h('p', { class: 'scroll-hint' }, t('res.scrollHint')), wrap);
     } else {
       // Sticky header only works when the box does not scroll sideways (AD-12, see style.css .scroll.fits).
+      // PF2-02: measured only when the width changes (not when «Показать ещё» adds height), and in
+      // one layout: the table's own width against the box, without removing the class first.
+      let lastW = -1;
       const fit = () => {
-        region.classList.remove('fits');
-        region.classList.toggle('fits', region.scrollWidth <= region.clientWidth + 1);
+        const w = region.clientWidth;
+        if (w === lastW) return;
+        lastW = w;
+        const table = region.firstElementChild as HTMLElement | null;
+        region.classList.toggle('fits', !!table && table.offsetWidth <= w + 1);
       };
       requestAnimationFrame(fit);
       if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(fit)).observe(wrap);
       box.append(skip, wrap);
     }
+    box.append(h('p', { class: 'sr', id: 'type-keys' }, t('row.typeKeys')));
     parts.push(box);
     if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cur.byId));
     if (!testnet) {
@@ -1214,8 +1256,10 @@ export function mountApp(root: HTMLElement) {
     const from = filter.from || dated[0] || new Date().toISOString().slice(0, 10);
     const to = filter.to || dated[dated.length - 1] || from;
     // The name carries the period, so two different files never share one name (M-27).
-    const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv'
-      : `zcash-ledger-${from === to ? from : `${from}_${to}`}${d.network === 'test' ? '-testnet' : ''}.csv`;
+    const span = from === to ? from : `${from}_${to}`;
+    // The sample keeps its documented name; a chosen period is added, as for files (UX2-05).
+    const name = d.source === 'sample' ? `zcash-ledger-SAMPLE${filter.from || filter.to ? `-${span}` : ''}.csv`
+      : `zcash-ledger-${span}${d.network === 'test' ? '-testnet' : ''}.csv`;
     download(name, toCsv(cur.report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
   }
@@ -1227,17 +1271,29 @@ export function mountApp(root: HTMLElement) {
   /** Colour only a non-zero figure: a zero is ink-2 (M-28). */
   const signCls = (k: Term, v: bigint) => (v === 0n ? 'zero' : k === 'in' ? 'inc' : k === 'out' ? 'out' : '');
 
+  /** No fiat for this total: no posting has a rate, or testnet (TAZ has no price, «—» even for 0). */
+  const fiatNa = (b: Book, k: Term, c: 'k' | 'u') => coin === 'TAZ' || fiatUnknown(coverOf(b, k)[c]);
+  /**
+   * The total is a lower bound (M-06, AD-06, ZJ2-02): an unknown fee, or compact-only rows whose
+   * outgoing amounts and fees may be missing. The same «≥» in ZEC and in fiat.
+   */
+  function lowerBound(b: Book, k: Term): Key | null {
+    const partial = b.lines.some((l) => l.partial);
+    if (k === 'fee' && b.counts.feeUnknown) return 'row.feeUnknown';
+    if ((k === 'fee' || k === 'out') && partial) return 'row.partial';
+    return null;
+  }
+
   /** One total in one currency: «—» when no posting has a rate, a marker when some are missing (C-02 A). */
   function totalFig(b: Book, k: Term, c: 'z' | 'k' | 'u'): (Node | string)[] {
     const v = sumOf(b, k)[c];
-    if (c === 'z') {
-      // An unknown fee makes the fee total a lower bound (M-06): «≥» only there.
-      const ge = k === 'fee' && b.counts.feeUnknown ? h('span', { class: 'ge', title: t('row.feeUnknown') }, '≥') : null;
-      return [ge ?? '', zecNode(v)];
-    }
+    const lb = lowerBound(b, k);
+    const ge = lb ? h('span', { class: 'ge', title: t(lb) }, '≥') : '';
+    if (c === 'z') return [ge, zecNode(v)];
     const cv: Cover = coverOf(b, k)[c];
-    if (fiatUnknown(cv)) return [dashNode(t(noRateKey(c)))];
-    const out: (Node | string)[] = [fiatNode(v, sumOf(b, k).z)];
+    if (fiatNa(b, k, c)) return [dashNode(t(noRateKey(c)))];
+    // The sign of a total that rounds to 0,00 comes from the priced postings only (AS2-01).
+    const out: (Node | string)[] = [ge, fiatNode(v, cv.z)];
     if (cv.missing) {
       const n = k === 'bal' ? (c === 'k' ? b.missingRowsK : b.missingRowsU) : cv.missing;
       out.push(h('sup', { class: 'miss', 'aria-hidden': 'true' }, '*'), h('span', { class: 'sr' }, ` ${t('sum.without', { n: plural('tx', n) })}`));
@@ -1259,7 +1315,7 @@ export function mountApp(root: HTMLElement) {
     const cur: ('z' | 'k' | 'u')[] = ['z', ...fiatOrder()];
     const fig = (k: Term, c: 'z' | 'k' | 'u') => {
       const v = sumOf(b, k)[c];
-      const unknown = c !== 'z' && fiatUnknown(coverOf(b, k)[c]);
+      const unknown = c !== 'z' && fiatNa(b, k, c);
       return h('span', { class: `v ${c} ${k === 'bal' ? 'b ' : ''}${unknown ? 'na' : signCls(k, v)}`, 'data-sum': `${k}:${c}` },
         ...totalFig(b, k, c), h('span', { class: 'u' }, NBSP + unit(c)));
     };
@@ -1404,20 +1460,38 @@ export function mountApp(root: HTMLElement) {
     if (kind === 'internal') {
       return h('span', { class: `tag cat-${row.category} hlz` }, t(CATEGORY_KEY[row.category]));
     }
-    const allowed: Category[] = kind === 'sent' ? ['expense', 'transfer'] : ['income', 'expense', 'transfer'];
+    // FD2-01: money that came in is never an expense (that would book a negative expense),
+    // money that went out is never income.
+    const allowed: Category[] = kind === 'sent' ? ['expense', 'transfer'] : ['income', 'transfer'];
     const amount = raw ? zecText(BigInt(raw.amountZat), lang(), 'none') : '';
     const select = h('select', {
       'aria-label': t('row.typeAriaFull', { date: dateText, amount, unit: coin }), 'data-txid': row.txid,
+      'aria-describedby': 'type-keys',
       class: `tag cat-${row.category}${row.category === 'transfer' ? ' hlz' : ''}`,
     }, ...allowed.map((c) => h('option', { value: c, selected: c === row.category }, t(CATEGORY_KEY[c]))));
-    select.addEventListener('change', () => {
-      if (!data) return;
+    const commit = () => {
+      if (!data || select.value === row.category) return;
       const v = select.value as Category;
       if (raw && v === defaultCategory(raw)) delete data.overrides[row.txid];
       else data.overrides[row.txid] = v;
       ovVersion++;
       repaintKeepFocus(row.txid);
+    };
+    // UX2-01: arrow keys on a closed select only preview a type; Enter applies it, Escape or leaving the
+    // field puts it back. A choice from the opened list (mouse, touch, Alt+↓, Space) applies at once.
+    let viaKeys = false;
+    select.addEventListener('pointerdown', () => { viaKeys = false; });
+    select.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        if (select.value !== row.category) { e.preventDefault(); viaKeys = false; commit(); }
+      } else if (e.key === 'Escape') {
+        if (select.value !== row.category) { e.preventDefault(); select.value = row.category; }
+        viaKeys = false;
+      } else if (e.key === ' ' || e.altKey || e.key === 'Tab') viaKeys = false;
+      else if (e.key.length === 1 || /^(Arrow|Home|End|Page)/.test(e.key)) viaKeys = true;
     });
+    select.addEventListener('change', () => { if (!viaKeys) commit(); });
+    select.addEventListener('blur', () => { viaKeys = false; if (select.value !== row.category) select.value = row.category; });
     return select;
   }
 
@@ -1478,7 +1552,7 @@ export function mountApp(root: HTMLElement) {
     if (internal) {
       // «0 · перемещено 0,5»: the same meaning as the CSV (amount 0) and expected.md (ZJ-12).
       cells.z = h('td', { class: 'r z c-z muted-n' }, zecNode(0n, 'none'),
-        h('span', { class: 'blk small moved' }, t('row.moved', { z: zecText(l.v.z, L, 'none') })));
+        l.v.z !== 0n ? h('span', { class: 'blk small moved' }, t('row.moved', { z: zecText(l.v.z, L, 'none') })) : null);
       cells.k = h('td', { class: 'r c-k muted na' }, dashNode(t('row.excluded')));
       cells.u = h('td', { class: 'r c-u muted na' }, dashNode(t('row.excluded')));
     } else {
@@ -1566,7 +1640,7 @@ export function mountApp(root: HTMLElement) {
       };
       if (!phone) cells.type = null;
       for (const c of ['z', 'k', 'u'] as const) {
-        const unknown = c !== 'z' && fiatUnknown(coverOf(b, k)[c]);
+        const unknown = c !== 'z' && fiatNa(b, k, c);
         cells[c] = h('td', { class: `r z tot ${unknown ? 'na' : signCls(k, v[c])}`, 'data-tot': `${k}:${c}` }, ...totalFig(b, k, c));
       }
       tf.append(cellsRow(cols, cells, k === 'bal' ? 'bal' : i === 0 ? 'first' : ''));
@@ -1583,10 +1657,13 @@ export function mountApp(root: HTMLElement) {
     const cols = columns(phone);
     const L = lang();
     const tb = h('tbody', {});
-    for (const l of lines) {
+    // PF2-03: real wallets have a few pending transactions; a file with hundreds shows the first page.
+    const cap = Math.min(lines.length, PAGE);
+    for (const l of lines.slice(0, cap)) {
       const r = l.row;
       const raw = byId.get(r.txid);
-      const tag = h('span', { class: 'type' }, h('span', { class: 'tag muted' }, t(CATEGORY_KEY[r.category])), h('span', { class: 'small muted' }, t('row.pending')));
+      // «ожидает» is said by the heading and, without a date, by the date cell: not again here (AD2-02).
+      const tag = h('span', { class: 'type' }, h('span', { class: 'tag muted' }, t(CATEGORY_KEY[r.category])));
       // No date yet: say so instead of a bare dash (M-18).
       const dateText = r.date ? dayText(r.date, L) : t('row.awaiting');
       const cells: Partial<Record<Col, HTMLTableCellElement | null>> = {
@@ -1615,6 +1692,7 @@ export function mountApp(root: HTMLElement) {
       h('h2', { class: 'k', id: 'h-pend' }, t('pend.title')),
       // Said once under the heading, not on every row (M-28).
       h('p', { class: 'hint pend-note' }, t('pend.note')),
+      cap < lines.length ? h('p', { class: 'hint' }, t('pend.more', { n: fmtInt(cap), total: fmtInt(lines.length) })) : null,
       h('div', { class: 'scroll-wrap' }, h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': `${t('pend.title')}, ${t('table.word')}` },
         h('table', { class: `led pendt ${phone ? 'phone' : 'desk'}` },
           h('colgroup', {}, ...cols.map((c) => h('col', { class: `c-${c}` }))),
@@ -1631,7 +1709,10 @@ export function mountApp(root: HTMLElement) {
     const copy = h('button', {
       type: 'button', class: 'copy', 'aria-label': `${t('row.copy')} ${short}`, title: t('row.copy'),
       onclick: () => {
-        void navigator.clipboard?.writeText(txid).then(() => say(t('row.copied')), () => { /* clipboard blocked */ });
+        // A11-2-02: a blocked or missing clipboard is said, never silent.
+        const fail = () => say(t('row.copyFail'));
+        if (!navigator.clipboard) { fail(); return; }
+        navigator.clipboard.writeText(txid).then(() => say(t('row.copied')), fail);
       },
     }, icon('copy'));
     return h('span', { class: 'txid nw' }, h('span', { title: txid }, short), copy);

@@ -33,7 +33,11 @@ export interface BookLine {
 }
 
 /** How many postings of a total have a known / unknown fiat value, per currency. */
-export interface Cover { known: number; missing: number }
+export interface Cover {
+  known: number; missing: number;
+  /** Signed ZEC of the postings with a known rate: the sign of a fiat total that rounds to 0,00 (AS2-01). */
+  z: bigint;
+}
 export type Coverage = Record<'k' | 'u', Cover>;
 
 export interface Book {
@@ -91,7 +95,7 @@ export function buildBook(rows: PricedRow[], txs: RawTx[]): Book {
   let missingU = 0;
   const rowsK = new Set<string>();
   const rowsU = new Set<string>();
-  const cov = (): Coverage => ({ k: { known: 0, missing: 0 }, u: { known: 0, missing: 0 } });
+  const cov = (): Coverage => ({ k: { known: 0, missing: 0, z: 0n }, u: { known: 0, missing: 0, z: 0n } });
   const cover: Record<Group | 'net', Coverage> = { in: cov(), out: cov(), fee: cov(), net: cov() };
   const partialIn: Record<Group | 'net', number> = { in: 0, out: 0, fee: 0, net: 0 };
   const post = (g: Group, m: Money, txid: string) => {
@@ -106,6 +110,8 @@ export function buildBook(rows: PricedRow[], txs: RawTx[]): Book {
         totals[g][c] += v;
         cover[g][c].known++;
         cover.net[c].known++;
+        cover[g][c].z += m.z;
+        cover.net[c].z += m.z;
       }
     }
     if (m.k == null) missingK++;
@@ -210,7 +216,8 @@ export const fiatUnknown = (c: Cover) => c.known === 0 && c.missing > 0;
  */
 const MEMO_CTRL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 export const cleanMemo = (memo: string): string =>
-  memo.replace(MEMO_CTRL, (c) => `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`);
+  // Windows (CRLF) and old Mac (CR) line breaks are plain line breaks, not control codes (QD2-01).
+  memo.replace(/\r\n?/g, '\n').replace(MEMO_CTRL, (c) => `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`);
 
 /** Cut to at most n code points (never inside a surrogate pair) and add «…» when cut. */
 export function truncateMemo(memo: string, n = 60): { text: string; cut: boolean } {

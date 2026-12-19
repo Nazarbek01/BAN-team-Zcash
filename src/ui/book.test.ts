@@ -86,7 +86,7 @@ describe('buildBook', () => {
   it('partial rates: the total covers the known postings and says how many are missing', () => {
     const mixed = [...TXS, tx({ txid: '5'.repeat(64), amountZat: 100_000_000, height: 5, timestamp: day('2026-11-01') })];
     const b = buildBook(buildReport(mixed, prices).rows, mixed);
-    expect(b.cover.in.k).toEqual({ known: 1, missing: 1 });
+    expect(b.cover.in.k).toEqual({ known: 1, missing: 1, z: 250_000_000n }); // ZEC of the priced posting
     expect(fiatUnknown(b.cover.in.k)).toBe(false);
     expect(b.totals.in.k).toBe(37_500_000n); // only the 2.5 ZEC × 150 000 ₸ row
     expect(b.missingRowsK).toBe(1);
@@ -222,5 +222,10 @@ describe('memo hygiene (M-39)', () => {
     expect(m).toContain('[U+202E]');
     expect(m).toContain('[U+0000]');
     expect(m).toContain('\n'); // line breaks of multi-memos are kept
+  });
+  it('turns CRLF and lone CR into plain line breaks, not visible codes (QD2-01)', () => {
+    const m = cleanMemo('line1\r\nline2\rline3\n');
+    expect(m).toBe('line1\nline2\nline3\n');
+    expect(m).not.toContain('[U+000D]');
   });
 });

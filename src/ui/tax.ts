@@ -44,22 +44,31 @@ export function taxStatement(
 
     const kzt = t('unit.kzt');
     const columns: [Key, boolean][] = [
-      ['tax.period', false], ['tax.count', false], ['income', true], ['expenses', true], ['fees', true], ['tax.net', true],
+      ['tax.period', false], ['tax.count', false], ['income', true], ['expense', true], ['fees', true], ['tax.net', true],
     ];
     const head = h('tr', {}, ...columns.map(([key, money], index) =>
       h('th', { scope: 'col', class: index ? 'r' : '' }, money ? `${t(key)}, ${kzt}` : t(key))));
     const tbody = h('tbody', {});
+    // AS2-03: the count is of transactions in the totals, as in the counts line above the journal
+    // (internal transfers are listed there separately).
+    const counted = new Map<string, number>();
+    for (const r of rows) {
+      if (r.status !== 'confirmed' || !r.date || r.category === 'transfer') continue;
+      const key = r.date.slice(0, g === 'year' ? 4 : 7);
+      counted.set(key, (counted.get(key) ?? 0) + 1);
+    }
     for (const p of periods) {
       const label = g === 'month' ? fmtMonth(p.period) : p.period;
       tbody.append(h('tr', {},
         h('th', { scope: 'row', class: 'c-date' }, label,
           p.provisionalRates ? h('span', { class: 'small muted blk' }, t('price.provisional')) : null,
           p.net == null ? h('span', { class: 'small part-note blk' }, t('row.partial')) : null),
-        h('td', { class: 'r num' }, fmtInt(p.count)),
+        h('td', { class: 'r num' }, fmtInt(counted.get(p.period) ?? 0)),
         kztCell(p.income, 'always', 'inc'),
         kztCell(p.expenses == null ? null : -p.expenses, 'always', 'out'),
-        kztCell(p.fees == null ? null : -p.fees, 'always', 'out'),
-        kztCell(p.net, 'always', p.net != null && p.net < 0 ? 'out' : 'inc'),
+        // AS2-02: the journal's colour rule: fees and the net in ink, like the journal's totals.
+        kztCell(p.fees == null ? null : -p.fees, 'always', ''),
+        kztCell(p.net, 'always', ''),
       ));
     }
     const missing = periods.reduce((n, p) => n + p.missingRates, 0);
