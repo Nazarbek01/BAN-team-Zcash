@@ -505,7 +505,10 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
 ::-webkit-scrollbar-thumb:active { background-color: var(--gold-deep); }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-corner { background: transparent; }
-.table-wrap::-webkit-scrollbar-track { background: var(--paper); border-radius: 999px; }
+/* Inside rounded cards the bar stays clear of the corners and floats on a transparent track. */
+.table-wrap::-webkit-scrollbar { width: 12px; height: 12px; }
+.table-wrap::-webkit-scrollbar-track { background: transparent; margin: var(--radius); }
+.table-wrap::-webkit-scrollbar-thumb { border: 3px solid transparent; background-clip: padding-box; }
 @supports not selector(::-webkit-scrollbar) {
   html, .table-wrap, .cur-list { scrollbar-width: thin; scrollbar-color: #c5ced8 transparent; }
   html:hover, .table-wrap:hover, .cur-list:hover { scrollbar-color: #a9b4c0 transparent; }
