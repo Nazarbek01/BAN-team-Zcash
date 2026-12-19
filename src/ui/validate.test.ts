@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkBirthday, checkKey, classifyError, estimateHeight, looksLikeSeed, scrub } from './validate';
-import { parseRawTxJson } from './import-file';
+import { ImportScanner } from '../chain/import';
 
 const UFVK = `uview1${'q'.repeat(300)}`;
 const NOW = Date.UTC(2026, 11, 19) / 1000;
@@ -23,6 +23,12 @@ describe('checkKey', () => {
     expect(looksLikeSeed(seed)).toBe(true);
     expect(checkKey(seed)).toMatchObject({ ok: false, error: 'err.seed', clear: true });
     expect(looksLikeSeed('Invoice 101 for the logo')).toBe(false);
+  });
+  it('distinguishes a damaged key from a truncated or uppercase paste', () => {
+    expect(checkKey(UFVK.toUpperCase())).toEqual({ ok: true, ufvk: UFVK, network: 'main' });
+    expect(checkKey(UFVK + 'Q')).toMatchObject({ error: 'err.keyChars' });
+    expect(checkKey(UFVK + 'i')).toMatchObject({ error: 'err.keyChars' });
+    expect(classifyError('Failed to decode compact block')).toBe('generic');
   });
 });
 
@@ -60,13 +66,13 @@ describe('errors', () => {
   });
 });
 
-describe('parseRawTxJson', () => {
-  const tx = { txid: 'aa', kind: 'received', amountZat: 5, feeZat: null, height: 1, timestamp: 2, memo: null, pool: 'orchard', status: 'confirmed' };
-  it('reads an array of RawTx', () => {
-    expect(parseRawTxJson(JSON.stringify([tx]))).toEqual([tx]);
+describe('file picker', () => {
+  const tx = { txid: 'aa'.repeat(32), kind: 'received', amountZat: 5, feeZat: null, height: 1, timestamp: 2, memo: null, pool: 'orchard', status: 'confirmed', complete: false };
+  it('retains the completeness flag', async () => {
+    expect(await new ImportScanner(new Blob([JSON.stringify([tx])])).scan()).toEqual([tx]);
   });
-  it('names the bad row and field without echoing values', () => {
-    expect(() => parseRawTxJson(JSON.stringify([tx, { ...tx, amountZat: -1 }]))).toThrow('row 2, field "amountZat"');
-    expect(() => parseRawTxJson('{oops')).toThrow('not valid JSON');
+  it('rejects an unrecognized status instead of assuming confirmation', async () => {
+    const json = JSON.stringify([tx, { ...tx, txid: 'bb'.repeat(32), status: 'bad' }]);
+    await expect(new ImportScanner(json).scan()).rejects.toMatchObject({ row: 2, field: 'status' });
   });
 });

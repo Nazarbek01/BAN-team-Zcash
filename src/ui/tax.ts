@@ -1,0 +1,78 @@
+import { buildTaxReport, toTaxCsv, type Grouping } from '../ledger/tax';
+import type { PricedRow } from '../ledger/report';
+import { download, h } from './dom';
+import { fmtDate, fmtInt, fmtKzt, fmtMonth, getLang, plural, t } from './i18n';
+
+function printStatement() {
+  document.body.classList.add('print-tax');
+  window.addEventListener('afterprint', () => document.body.classList.remove('print-tax'), { once: true });
+  window.print();
+}
+
+export function taxStatement(
+  rows: PricedRow[], grouping: Grouping, sample: boolean, changeGrouping: (value: Grouping) => void,
+) {
+  const report = buildTaxReport(rows, grouping);
+  const { periods } = report;
+  const section = h('section', { class: 'tax', 'aria-labelledby': 'tax-title' });
+  const title = h('h2', { id: 'tax-title' }, t('tax.title'));
+  if (!periods.length) {
+    section.append(title, h('p', { class: 'hint' }, t('tax.none')));
+    return section;
+  }
+
+  const first = periods[0].firstDate;
+  const last = periods[periods.length - 1].lastDate;
+  const range = t('tax.range', { from: fmtDate(first), to: fmtDate(last) });
+  const toggle = (value: Grouping) => h('button', {
+    type: 'button', 'aria-pressed': String(grouping === value),
+    onclick: () => { if (grouping !== value) changeGrouping(value); },
+  }, t(value === 'month' ? 'tax.month' : 'tax.year'));
+
+  const columns = ['tax.period', 'tax.count', 'income', 'expenses', 'fees', 'tax.net'] as const;
+  const head = h('tr', {}, ...columns.map((key, index) =>
+    h('th', { scope: 'col', class: index ? 'num' : '' }, t(key))));
+  const body = h('tbody', {});
+  for (const p of periods) {
+    const label = grouping === 'month' ? fmtMonth(p.period) : p.period;
+    body.append(h('tr', {},
+      h('th', { scope: 'row' }, label,
+        p.net == null ? h('span', { class: 'badge warn' }, t('row.partial')) : null),
+      h('td', { class: 'num' }, fmtInt(p.count)),
+      ...[p.income, p.expenses, p.fees, p.net].map(n => h('td', { class: 'num' }, fmtKzt(n))),
+    ));
+  }
+  const missing = periods.reduce((n, p) => n + p.missingRates, 0);
+  const fallback = periods.reduce((n, p) => n + p.referenceRates, 0);
+  const excluded = report.pending + report.undated;
+  const exportCsv = () => {
+    const filename = `zcash-kzt-${sample ? 'SAMPLE-' : ''}${grouping}-${first}-${last}.csv`;
+    download(filename, toTaxCsv(report, getLang(), sample), 'text/csv;charset=utf-8');
+  };
+  section.append(
+    h('div', { class: 'tax-heading' },
+      h('div', {}, title, h('p', { class: 'hint' }, range)),
+      h('div', { class: 'tax-switch', role: 'group', 'aria-label': t('tax.period') },
+        toggle('month'), toggle('year')),
+    ),
+    h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'tax-title' },
+      h('table', {}, h('thead', {}, head), body)),
+  );
+  if (periods.some(p => p.net == null)) {
+    const reasons = [t('tax.draft')];
+    if (missing) reasons.push(t('tax.missing', { n: plural('row', missing) }));
+    if (periods.some(p => p.unknownFees)) reasons.push(t('row.feeUnknown'));
+    section.append(h('p', { class: 'notice', role: 'status' }, reasons.join(' ')));
+  }
+  const notes = [sample ? t('tax.sample') : t('tax.rates')];
+  if (fallback) notes.push(t('tax.fallback', { n: plural('tx', fallback) }));
+  if (excluded) notes.push(t('tax.excluded', { n: plural('tx', excluded) }));
+  section.append(h('div', { class: 'tax-footer' },
+    h('p', { class: 'hint' }, notes.join(' ')),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'secondary', onclick: exportCsv }, t('tax.csv')),
+      h('button', { type: 'button', class: 'secondary', onclick: printStatement }, t('tax.pdf')),
+    ),
+  ));
+  return section;
+}

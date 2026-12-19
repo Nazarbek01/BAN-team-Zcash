@@ -1,17 +1,19 @@
 import { getScanner } from '../chain';
+import { ImportScanner, TransactionError } from '../chain/import';
 import { SAMPLE_PRICES } from '../chain/mock';
 import { toCsv } from '../ledger/csv';
-import { fetchDailyPrices } from '../ledger/prices';
-import { buildReport, utcDate } from '../ledger/report';
+import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
+import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
+import type { Grouping } from '../ledger/tax';
 import type {
-  Category, LedgerReport, LedgerRow, Network, PriceTable, RawTx, ScanProgress, Scanner,
+  Category, LedgerReport, Network, RawTx, ScanProgress, Scanner,
 } from '../types';
 import { download, h, icon } from './dom';
 import {
-  fmtDate, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
+  fmtDate, fmtInt, fmtKzt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
-import { fileScanner } from './import-file';
+import { taxStatement } from './tax';
 import {
   checkBirthday, checkKey, classifyError, estimateTime, looksLikeSeed, MIN_BIRTHDAY, scrub,
   type FailKind,
@@ -25,7 +27,7 @@ type View = 'form' | 'results';
 
 interface Data {
   txs: RawTx[];
-  prices: PriceTable;
+  prices: DailyPrices;
   network: Network;
   source: Source;
   fileName?: string;
@@ -33,7 +35,7 @@ interface Data {
   overrides: Record<string, Category>;
 }
 
-interface Failure { kind: FailKind; detail: string; keyErased: boolean }
+interface Failure { kind: FailKind; detail: string; keyErased: boolean; invalidRow?: TransactionError }
 interface FieldError { key: Key; vars?: Record<string, string | number> }
 
 const CATEGORY_KEY: Record<Category, Key> = { income: 'income', expense: 'expense', transfer: 'transfer.short' };
@@ -58,6 +60,7 @@ export function mountApp(root: HTMLElement) {
   let keyVisible = false;
   let keyErasedAfterScan = false;
   const filter = { from: '', to: '' };
+  let grouping: Grouping = 'month';
   const errors: { key?: FieldError; bd?: FieldError } = {};
 
   // ---------- persistent form controls (keep their values across re-renders) ----------
@@ -154,7 +157,7 @@ export function mountApp(root: HTMLElement) {
       showFieldError('key');
       return;
     }
-    if (errors.key && errors.key.key !== 'err.seed') { errors.key = undefined; showFieldError('key'); }
+    if (errors.key) { errors.key = undefined; showFieldError('key'); }
     syncForget();
     updateEstimate();
   });
@@ -201,7 +204,7 @@ export function mountApp(root: HTMLElement) {
       scanner = getScanner('webzjs');
     } else if (source === 'import') {
       if (!lastFile) return;
-      scanner = fileScanner(lastFile);
+      scanner = new ImportScanner(lastFile);
     } else {
       scanner = getScanner('sample');
     }
@@ -221,14 +224,16 @@ export function mountApp(root: HTMLElement) {
       if (id !== runId) return; // cancelled meanwhile
       if (source === 'webzjs') { eraseKey(); keyErasedAfterScan = true; } else keyErasedAfterScan = false;
 
-      let prices: PriceTable = {};
+      let prices: DailyPrices = {};
       if (source === 'sample') {
-        prices = SAMPLE_PRICES;
+        // Illustrative USD/KZT for the offline example only.
+        const sampleKzt = Object.fromEntries(Object.entries(SAMPLE_PRICES).map(([date, usd]) => [date, usd * 500]));
+        prices = { ...SAMPLE_PRICES, [KZT]: sampleKzt };
+        for (const tx of txs) tx.complete = true;
       } else {
-        const times = txs.map((x) => x.timestamp).filter((x): x is number => x != null);
-        if (times.length) {
+        if (txs.some(x => x.timestamp != null)) {
           onProgress({ stage: 'reading', message: t('progress.prices') });
-          prices = await fetchDailyPrices(Math.min(...times), Math.max(...times));
+          prices = await fetchDailyPrices();
         }
       }
       if (id !== runId) return;
@@ -243,11 +248,12 @@ export function mountApp(root: HTMLElement) {
       ufvk = '';
       if (id !== runId) return;
       const raw = e instanceof Error ? e.message : String(e);
-      const detail = scrub(raw);
-      console.warn('scan failed:', detail); // never the raw error: it may echo the key
+      const kind = source === 'import' ? 'import' : classifyError(raw);
+      // Only our validator produces safe field-level details. A wallet error can echo a key.
+      const detail = e instanceof TransactionError ? scrub(e.message) : '';
       const erased = source === 'webzjs';
       if (erased) eraseKey();
-      failure = { kind: source === 'import' ? 'import' : classifyError(raw), detail, keyErased: erased };
+      failure = { kind, detail, keyErased: erased, invalidRow: e instanceof TransactionError ? e : undefined };
       busy = null;
       view = 'form';
       render();
@@ -466,7 +472,8 @@ export function mountApp(root: HTMLElement) {
   function failureCard(f: Failure) {
     return h('section', { class: 'card failure', role: 'alert', 'aria-labelledby': 'fail-title' },
       h('h2', { id: 'fail-title', tabindex: '-1' }, icon('warn'), h('span', {}, t(`fail.title.${f.kind}` as Key))),
-      h('p', {}, t(`fail.do.${f.kind}` as Key)),
+      h('p', {}, f.invalidRow ? t('err.row', { row: f.invalidRow.row, field: f.invalidRow.field })
+        : t(`fail.do.${f.kind}` as Key)),
       f.keyErased ? h('p', { class: 'hint' }, t('fail.keyErased')) : null,
       f.detail ? h('details', { class: 'more' }, h('summary', {}, t('fail.details')), h('pre', { class: 'mono' }, f.detail)) : null,
       h('div', { class: 'form-actions' },
@@ -535,7 +542,7 @@ export function mountApp(root: HTMLElement) {
   let toolbarEl: HTMLElement | null = null;
 
   /** Report for the selected period. Balance column keeps the true running balance. */
-  function periodReport(d: Data): LedgerReport {
+  function periodReport(d: Data): PricedReport {
     const full = buildReport(d.txs, d.prices, d.overrides);
     if (!filter.from && !filter.to) return full;
     const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
@@ -549,8 +556,10 @@ export function mountApp(root: HTMLElement) {
     if (!data || !reportEl || !toolbarEl) return;
     const d = data;
     const report = periodReport(d);
-    const incomplete = new Set(d.txs.filter((x) => x.kind !== 'received' && x.feeZat == null).map((x) => x.txid));
-    const nIncomplete = report.rows.filter((r) => incomplete.has(r.txid)).length;
+    const nIncomplete = report.rows.filter(r => !r.complete).length;
+    const unknownFees = report.rows.filter(r => r.missingFee).length;
+    const reversed = filter.from && filter.to && filter.from > filter.to;
+    toolbarEl.querySelector('button.primary')!.toggleAttribute('disabled', !report.rows.length);
 
     if (!d.txs.length) {
       reportEl.replaceChildren(emptyState());
@@ -558,13 +567,19 @@ export function mountApp(root: HTMLElement) {
     }
     reportEl.replaceChildren(
       h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
-      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
+      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
+      unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
       tiles(report),
       toolbarEl,
+      report.rows.length ? taxStatement(report.rows, grouping, d.source === 'sample', value => {
+        grouping = value;
+        paintReport();
+        reportEl?.querySelector<HTMLButtonElement>('.tax-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
+      }) : h('span', { hidden: true }),
       h('h2', {}, t('journal.title')),
       report.rows.length
-        ? ledgerTable(report, incomplete)
-        : h('div', { class: 'card empty' }, h('p', {}, t('empty.period'))),
+        ? ledgerTable(report)
+        : h('div', { class: 'card empty', role: 'status' }, h('p', {}, t(reversed ? 'err.period' : 'empty.period'))),
       months(report) ?? h('span', { hidden: true }),
     );
     if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
@@ -583,43 +598,44 @@ export function mountApp(root: HTMLElement) {
     const report = periodReport(d);
     const day = new Date().toISOString().slice(0, 10);
     const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv' : `zcash-ledger-${day}.csv`;
-    // BOM so Excel opens UTF-8 memos (Cyrillic, Kazakh) correctly.
-    download(name, `\uFEFF${toCsv(report, d.network)}`, 'text/csv;charset=utf-8');
+    download(name, toCsv(report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
   }
 
   function tiles(r: LedgerReport) {
     const x = r.totals;
-    const tile = (label: Key, zec: number, usd: number | null, cls: string, sign = '') =>
+    const tile = (label: Key, zec: number, usd: number, kzt: number, cls: string, sign = '') =>
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
+        h('span', { class: 'kzt' }, fmtKzt(x.missingKztPrices ? null : kzt)),
         h('span', { class: 'usd' }, fmtUsd(usd)),
       );
     return h('div', { class: 'tiles' },
-      tile('income', x.incomeZec, x.incomeUsd, 'in', x.incomeZec ? '+' : ''),
-      tile('expenses', x.expenseZec, x.expenseUsd, 'out', x.expenseZec ? '−' : ''),
-      tile('fees', x.feesZec, x.feesUsd, 'fee', x.feesZec ? '−' : ''),
-      tile('net', x.netZec, Math.round((x.incomeUsd - x.expenseUsd - x.feesUsd) * 100) / 100, 'net'),
+      tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
+      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
+      tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
+      tile('net', x.netZec, x.incomeUsd - x.expenseUsd - x.feesUsd, x.incomeKzt - x.expenseKzt - x.feesKzt, 'net'),
       x.missingPrices ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', x.missingPrices) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
   }
 
-  function ledgerTable(r: LedgerReport, incomplete: Set<string>) {
+  function ledgerTable(r: PricedReport) {
     const cols: [Key, string][] = [
-      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.usd', 'num'], ['col.fee', 'num'],
+      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.kzt', 'num'], ['col.usd', 'num'], ['col.fee', 'num'],
       ['col.memo', ''], ['col.pool', ''], ['col.txid', ''],
     ];
     const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k))));
     const body = h('tbody', {});
     // Newest first on screen; CSV keeps the ledger order (oldest first) and the running balance column.
-    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row, incomplete.has(row.txid)));
+    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row));
 
     const x = r.totals;
     const foot = h('tr', {},
       h('th', { scope: 'row', colspan: '2' }, t('total.row')),
       h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
+      h('td', { class: 'num' }, fmtKzt(x.missingKztPrices ? null : x.incomeKzt - x.expenseKzt)),
       h('td', { class: 'num' }, fmtUsd(Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
       h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
       h('td', { colspan: '3' }),
@@ -628,7 +644,7 @@ export function mountApp(root: HTMLElement) {
       h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
   }
 
-  function ledgerRow(row: LedgerRow, feeUnknown: boolean) {
+  function ledgerRow(row: PricedRow) {
     const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
       ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
         h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
@@ -648,13 +664,20 @@ export function mountApp(root: HTMLElement) {
       },
     }, icon('copy'));
 
-    return h('tr', { class: `cat-${row.category} st-${row.status}${feeUnknown ? ' incomplete' : ''}` },
-      h('td', { class: 'nowrap' }, row.date ? fmtDate(row.date) : h('span', { class: 'badge' }, t('row.pending'))),
+    const partial = !row.complete || row.missingFee;
+    return h('tr', { class: `cat-${row.category} st-${row.status}${partial ? ' incomplete' : ''}` },
+      h('td', { class: 'nowrap' },
+        row.date ? fmtDate(row.date) : null,
+        row.status === 'pending' ? h('span', { class: 'badge' }, t('row.pending')) : null,
+        !row.date && row.status === 'confirmed' ? h('span', { class: 'badge warn' }, t('row.undated')) : null,
+        !row.complete ? h('div', {}, h('span', { class: 'badge warn' }, t('row.partial'))) : null),
       h('td', {}, select),
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
+      h('td', { class: 'num' }, row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
+        ? h('span', { class: 'badge warn' }, t('row.noRate')) : fmtKzt(row.amountKzt)),
       h('td', { class: 'num' }, row.amountUsd != null ? fmtUsd(row.amountUsd) : '—'),
       h('td', { class: 'num mono muted' },
-        feeUnknown ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeZec ? fmtZec(row.feeZec) : '—'),
+        row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
       h('td', { class: 'memo' }, memoCell(row.memo)),
       h('td', { class: 'nowrap' }, poolName.includes('.') ? t(poolName as Key) : poolName),
       h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),

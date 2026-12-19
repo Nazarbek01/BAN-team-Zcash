@@ -30,7 +30,7 @@ function decodeSnapshot(data: unknown): DailyPrices {
 }
 
 /** Always fetch the same public snapshot, independent of the wallet's dates. */
-export async function fetchDailyPrices(_fromTs: number, _toTs: number): Promise<DailyPrices> {
+export async function fetchDailyPrices(_fromTs?: number, _toTs?: number): Promise<DailyPrices> {
   try {
     const response = await fetch('/prices/zec-daily.json', {
       credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),

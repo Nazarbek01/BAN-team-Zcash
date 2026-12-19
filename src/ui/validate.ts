@@ -15,7 +15,7 @@ export type KeyCheck =
 /** 12–24 lowercase words separated by spaces: looks like a BIP-39 seed phrase. */
 export function looksLikeSeed(text: string): boolean {
   const words = text.trim().split(/\s+/);
-  return words.length >= 12 && words.length <= 24 && words.every((w) => /^[a-z]{3,8}$/.test(w));
+  return words.length >= 12 && words.length <= 24 && words.every((w) => /^[a-z]{3,8}$/i.test(w));
 }
 
 export function checkKey(raw: string): KeyCheck {
@@ -30,9 +30,13 @@ export function checkKey(raw: string): KeyCheck {
   if (lower.startsWith('uviewtest1')) network = 'test';
   else if (lower.startsWith('uview1')) network = 'main';
   if (!network) return { ok: false, error: 'err.keyFormat' };
-  // Bech32m data part only uses this alphabet; real UFVKs are a few hundred chars.
-  if (k.length < 100 || !/^[a-z0-9]+$/.test(lower)) return { ok: false, error: 'err.keyShort' };
-  return { ok: true, ufvk: k, network };
+  if (k.length < 100) return { ok: false, error: 'err.keyShort' };
+  // WebZjs performs the full decoding. Reject obvious paste errors before loading it.
+  const mixedCase = k !== lower && k !== k.toUpperCase();
+  if (mixedCase || !/^uview(?:test)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$/.test(lower)) {
+    return { ok: false, error: 'err.keyChars' };
+  }
+  return { ok: true, ufvk: lower, network };
 }
 
 // ---------- block height estimates (no network: from known activation heights) ----------
@@ -86,7 +90,7 @@ export function classifyError(message: string): FailKind {
   if (m.includes('cross-origin isolated') || m.includes('sharedarraybuffer')) return 'isolation';
   if (m.includes('wasm is not installed') || m.includes('public/webzjs')) return 'wasm';
   if (/failed to fetch|networkerror|network error|load failed|timeout|timed out|unavailable|grpc|status code 5\d\d|\b50[234]\b/.test(m)) return 'network';
-  if (/ufvk|viewing key|invalid key|decode|bech32|network mismatch|wrong network|hrp/.test(m)) return 'key';
+  if (/ufvk|viewing key|invalid key|bech32|network mismatch|wrong network|hrp/.test(m)) return 'key';
   return 'generic';
 }
 
