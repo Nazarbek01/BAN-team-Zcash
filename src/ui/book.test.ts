@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildReport } from '../ledger/report';
 import { KZT } from '../ledger/prices';
 import type { RawTx } from '../types';
-import { buildBook, dayText, minorText, parseFigure, zecParts, zecText } from './book';
+import { buildBook, cleanMemo, dayText, fiatUnknown, minorText, parseFigure, truncateMemo, zecParts, zecText } from './book';
 
 const day = (iso: string) => Date.parse(`${iso}T12:00:00Z`) / 1000;
 const tx = (p: Partial<RawTx>): RawTx => ({
@@ -26,7 +26,7 @@ describe('buildBook', () => {
     expect(book.totals.out.z).toBe(-80_000_000n);
     expect(book.totals.fee.z).toBe(-25_000n); // expense fee + internal transfer fee, not the pending one
     expect(book.net.z).toBe(250_000_000n - 80_000_000n - 25_000n);
-    expect(book.counts).toEqual({ inTotals: 2, internal: 1, pending: 1, partial: 0, feeUnknown: 0 });
+    expect(book.counts).toEqual({ inTotals: 2, internal: 1, pending: 1, partial: 0, feeUnknown: 0, expired: 0 });
     expect(book.pending).toHaveLength(1);
   });
 
@@ -70,6 +70,101 @@ describe('buildBook', () => {
     expect(b.lines.find((l) => l.feeUnknown)?.fee).toBeNull();
   });
 
+  it('all rates missing: every fiat total is unknown, not a real zero (M-04, M-29)', () => {
+    const b = buildBook(buildReport(TXS, {}).rows, TXS);
+    expect(b.missingK).toBe(4); // income, expense, expense fee, internal fee (postings)
+    expect(b.missingU).toBe(4);
+    expect(b.missingRowsK).toBe(3); // distinct transactions, not postings
+    expect(b.missingRowsU).toBe(3);
+    for (const g of ['in', 'out', 'fee', 'net'] as const) {
+      expect(fiatUnknown(b.cover[g].k)).toBe(true);
+      expect(fiatUnknown(b.cover[g].u)).toBe(true);
+    }
+    expect(b.totals.in.z).toBe(250_000_000n); // ZEC is still exact
+  });
+
+  it('partial rates: the total covers the known postings and says how many are missing', () => {
+    const mixed = [...TXS, tx({ txid: '5'.repeat(64), amountZat: 100_000_000, height: 5, timestamp: day('2026-11-01') })];
+    const b = buildBook(buildReport(mixed, prices).rows, mixed);
+    expect(b.cover.in.k).toEqual({ known: 1, missing: 1 });
+    expect(fiatUnknown(b.cover.in.k)).toBe(false);
+    expect(b.totals.in.k).toBe(37_500_000n); // only the 2.5 ZEC × 150 000 ₸ row
+    expect(b.missingRowsK).toBe(1);
+  });
+
+  it('an empty group is not "unknown": nothing to value is not a missing rate', () => {
+    const only = [TXS[0]];
+    const b = buildBook(buildReport(only, {}).rows, only);
+    expect(fiatUnknown(b.cover.out.k)).toBe(false);
+    expect(fiatUnknown(b.cover.in.k)).toBe(true);
+  });
+
+  it('pending only: no lines, all totals zero, everything listed as pending', () => {
+    const pend = [
+      tx({ txid: '6'.repeat(64), status: 'pending', amountZat: 10, height: null }),
+      tx({ txid: '7'.repeat(64), kind: 'sent', status: 'pending', amountZat: 5, feeZat: 1, height: null, timestamp: null }),
+    ];
+    const b = buildBook(buildReport(pend, prices).rows, pend);
+    expect(b.lines).toEqual([]);
+    expect(b.pending).toHaveLength(2);
+    expect(b.net).toEqual({ z: 0n, k: 0n, u: 0n });
+    expect(b.counts.inTotals).toBe(0);
+    expect(b.counts.pending).toBe(2);
+  });
+
+  it('expired transactions are in neither lines nor pending, but are counted (M-13)', () => {
+    const exp = [...TXS, tx({ txid: '8'.repeat(64), status: 'expired', amountZat: 999, height: null })];
+    const b = buildBook(buildReport(exp, prices).rows, exp);
+    expect(b.counts.expired).toBe(1);
+    expect([...b.lines, ...b.pending].some((l) => l.row.txid === '8'.repeat(64))).toBe(false);
+    expect(b.net.z).toBe(book.net.z);
+    const all = [tx({ status: 'expired' }), tx({ txid: '9'.repeat(64), status: 'expired' })];
+    const e = buildBook(buildReport(all, prices).rows, all);
+    expect(e.lines).toEqual([]);
+    expect(e.pending).toEqual([]);
+    expect(e.counts.expired).toBe(2);
+  });
+
+  it('counts incomplete rows inside each total (M-06)', () => {
+    const rows = [tx({ complete: false, amountZat: 100 }), tx({ txid: 'c'.repeat(64), kind: 'sent', amountZat: 5, feeZat: 1, height: 2 })];
+    const b = buildBook(buildReport(rows, prices).rows, rows);
+    expect(b.partialIn).toEqual({ in: 1, out: 0, fee: 0, net: 1 });
+  });
+
+  it('an internal transfer with an unknown fee stays outside the totals', () => {
+    const rows = [tx({ kind: 'internal', amountZat: 50, feeZat: null })];
+    const b = buildBook(buildReport(rows, prices).rows, rows);
+    const l = b.lines[0];
+    expect(l.grp).toBeNull();
+    expect(l.fee).toBeNull();
+    expect(b.net).toEqual({ z: 0n, k: 0n, u: 0n });
+  });
+
+  it('keeps zatoshi precision at MAX_MONEY', () => {
+    const rows = [tx({ amountZat: 2_100_000_000_000_000 })];
+    const b = buildBook(buildReport(rows, {}).rows, rows);
+    expect(b.totals.in.z).toBe(2_100_000_000_000_000n);
+    expect(zecText(-2_099_999_999_999_999n, 'ru')).toBe('−20\u2009999\u2009999,99999999');
+  });
+
+  it('reconciles for random books: net = in + out + fee in every currency', () => {
+    let seed = 7;
+    const rnd = (n: number) => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed % n; };
+    const kinds = ['received', 'sent', 'internal'] as const;
+    for (let i = 0; i < 200; i++) {
+      const txs = Array.from({ length: 1 + rnd(8) }, (_, j) => tx({
+        txid: `${i}-${j}`.padEnd(64, 'f'), kind: kinds[rnd(3)], amountZat: rnd(10 ** 9), feeZat: rnd(4) ? rnd(20_000) : null,
+        height: j + 1, timestamp: day(rnd(2) ? '2026-10-01' : '2026-10-02'), status: rnd(6) ? 'confirmed' : 'pending',
+      }));
+      const b = buildBook(buildReport(txs, prices).rows, txs);
+      for (const c of ['z', 'k', 'u'] as const) {
+        expect(b.net[c]).toBe(b.totals.in[c] + b.totals.out[c] + b.totals.fee[c]);
+      }
+      const posted = b.lines.reduce((a, l) => a + (l.grp ? l.v.z : 0n) + (l.fee?.z ?? 0n), 0n);
+      expect(posted).toBe(b.net.z);
+    }
+  });
+
   it('handles an empty book', () => {
     const b = buildBook([], []);
     expect(b.net).toEqual({ z: 0n, k: 0n, u: 0n });
@@ -101,5 +196,31 @@ describe('typesetting', () => {
     expect(dayText('2026-10-20', 'ru')).toBe('20.10.2026');
     expect(dayText('2026-10-20', 'en')).toBe('2026-10-20');
     expect(dayText('', 'kk')).toBe('');
+    expect(dayText('1970-01-01', 'ru')).toBe('01.01.1970');
+  });
+
+  it('parseFigure round-trips every language, zero and negatives', () => {
+    for (const L of ['ru', 'en', 'kk'] as const) {
+      for (const v of [0n, 1n, -1n, -123_456_789n, 2_100_000_000_000_000n]) expect(parseFigure(zecText(v, L))).toBe(v);
+    }
+  });
+});
+
+describe('memo hygiene (M-39)', () => {
+  it('cuts by code points, never inside a surrogate pair', () => {
+    const { text, cut } = truncateMemo('😀'.repeat(40), 60);
+    expect(cut).toBe(false);
+    const long = truncateMemo('😀'.repeat(80), 60);
+    expect(long.cut).toBe(true);
+    expect([...long.text]).toHaveLength(61); // 60 + «…»
+    expect(/[\ud800-\udbff](?![\udc00-\udfff])/.test(long.text)).toBe(false);
+    expect(text).toBe('😀'.repeat(40));
+  });
+  it('shows bidi overrides and controls as visible codes instead of applying them', () => {
+    const m = cleanMemo('\u202eabc\u0000 ok\nnext');
+    expect(m).not.toMatch(/[\u202e\u0000]/);
+    expect(m).toContain('[U+202E]');
+    expect(m).toContain('[U+0000]');
+    expect(m).toContain('\n'); // line breaks of multi-memos are kept
   });
 });

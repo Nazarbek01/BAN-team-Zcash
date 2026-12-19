@@ -32,6 +32,10 @@ export interface BookLine {
   partial: boolean;
 }
 
+/** How many postings of a total have a known / unknown fiat value, per currency. */
+export interface Cover { known: number; missing: number }
+export type Coverage = Record<'k' | 'u', Cover>;
+
 export interface Book {
   lines: BookLine[];
   pending: BookLine[];
@@ -40,7 +44,18 @@ export interface Book {
   /** Postings whose ₸ or $ value is unknown (they add nothing to that currency's total). */
   missingK: number;
   missingU: number;
-  counts: { inTotals: number; internal: number; pending: number; partial: number; feeUnknown: number };
+  /** Distinct transactions with at least one posting of unknown ₸ or $ value. */
+  missingRowsK: number;
+  missingRowsU: number;
+  /** Fiat coverage per total: known === 0 && missing > 0 means the total is unknown, not zero. */
+  cover: Record<Group | 'net', Coverage>;
+  /** Incomplete (compact-only) rows inside each total. */
+  partialIn: Record<Group | 'net', number>;
+  counts: {
+    inTotals: number; internal: number; pending: number; partial: number; feeUnknown: number;
+    /** Expired transactions in the input: never in the books. */
+    expired: number;
+  };
 }
 
 const zat = (zec: number) => BigInt(Math.round(zec * 1e8));
@@ -74,17 +89,40 @@ export function buildBook(rows: PricedRow[], txs: RawTx[]): Book {
   const pending: BookLine[] = [];
   let missingK = 0;
   let missingU = 0;
-  const post = (g: Group, m: Money) => {
+  const rowsK = new Set<string>();
+  const rowsU = new Set<string>();
+  const cov = (): Coverage => ({ k: { known: 0, missing: 0 }, u: { known: 0, missing: 0 } });
+  const cover: Record<Group | 'net', Coverage> = { in: cov(), out: cov(), fee: cov(), net: cov() };
+  const partialIn: Record<Group | 'net', number> = { in: 0, out: 0, fee: 0, net: 0 };
+  const post = (g: Group, m: Money, txid: string) => {
     totals[g].z += m.z;
-    if (m.k == null) missingK++; else totals[g].k += m.k;
-    if (m.u == null) missingU++; else totals[g].u += m.u;
+    for (const c of ['k', 'u'] as const) {
+      const v = m[c];
+      if (v == null) {
+        cover[g][c].missing++;
+        cover.net[c].missing++;
+        (c === 'k' ? rowsK : rowsU).add(txid);
+      } else {
+        totals[g][c] += v;
+        cover[g][c].known++;
+        cover.net[c].known++;
+      }
+    }
+    if (m.k == null) missingK++;
+    if (m.u == null) missingU++;
   };
   for (const row of rows) {
     const l = line(row, byId.get(row.txid));
     if (row.status === 'pending') { pending.push(l); continue; }
     lines.push(l);
-    if (l.grp && l.v.z !== 0n) post(l.grp, l.v);
-    if (l.fee) post('fee', l.fee);
+    const counted = !!l.grp && l.v.z !== 0n;
+    if (counted) post(l.grp!, l.v, row.txid);
+    if (l.fee) post('fee', l.fee, row.txid);
+    if (l.partial && (counted || l.fee)) {
+      if (counted) partialIn[l.grp!]++;
+      if (l.fee) partialIn.fee++;
+      partialIn.net++;
+    }
   }
   const net: Sum = {
     z: totals.in.z + totals.out.z + totals.fee.z,
@@ -93,12 +131,14 @@ export function buildBook(rows: PricedRow[], txs: RawTx[]): Book {
   };
   return {
     lines, pending, totals, net, missingK, missingU,
+    missingRowsK: rowsK.size, missingRowsU: rowsU.size, cover, partialIn,
     counts: {
       inTotals: lines.filter((l) => l.grp).length,
       internal: lines.filter((l) => !l.grp).length,
       pending: pending.length,
       partial: lines.filter((l) => l.partial).length + pending.filter((l) => l.partial).length,
       feeUnknown: lines.filter((l) => l.feeUnknown).length,
+      expired: txs.filter((x) => x.status === 'expired').length,
     },
   };
 }
@@ -157,6 +197,25 @@ export function dayText(iso: string, lang: Lang): string {
   if (lang === 'en') return iso;
   const [y, m, d] = iso.split('-');
   return `${d}.${m}.${y}`;
+}
+
+/** No fiat value for any posting of this total: show «—», never a made-up 0,00. */
+export const fiatUnknown = (c: Cover) => c.known === 0 && c.missing > 0;
+
+// ---------- memo hygiene (untrusted text, still rendered with textContent only) ----------
+
+/**
+ * C0/C1 controls, bidi overrides and isolates. They can reverse a memo on screen
+ * ("exe.txt" spoofing) or show as tofu. Replaced by a visible code, never dropped silently.
+ */
+const MEMO_CTRL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+export const cleanMemo = (memo: string): string =>
+  memo.replace(MEMO_CTRL, (c) => `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`);
+
+/** Cut to at most n code points (never inside a surrogate pair) and add «…» when cut. */
+export function truncateMemo(memo: string, n = 60): { text: string; cut: boolean } {
+  const cps = [...memo];
+  return cps.length <= n ? { text: memo, cut: false } : { text: `${cps.slice(0, n).join('')}…`, cut: true };
 }
 
 /** Parse a typeset figure back to integer units (used by the reconciliation check and tests). */

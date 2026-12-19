@@ -214,13 +214,14 @@ table.led { width: 100%; border-collapse: collapse; font-size: var(--t-16); line
 .led th:last-child, .led td:last-child { padding-right: 0; }
 .led thead th { font-weight: 500; font-size: var(--t-14); line-height: 20px; color: var(--ink-2); padding-block: 0 var(--s2); border-bottom: 2px solid var(--ink); white-space: nowrap; }
 .led .r { text-align: right; }
-.led tbody tr.tx td { border-top: 1px solid var(--hair); }
-.led tbody tr.tx:first-child td { border-top: 0; }
+.led tbody th { font-weight: 400; } /* row headers (date) read like the other cells */
+.led tbody tr.tx > * { border-top: 1px solid var(--hair); }
+.led tbody tr.tx:first-child > * { border-top: 0; }
 .led .z { white-space: nowrap; }
 .led .tag { font-weight: 500; white-space: nowrap; }
 .led .type .small { display: block; }
 .tag.hlz { background: var(--zec); color: var(--ink); padding: 1px 6px; margin-left: -6px; border-radius: 2px; }
-.led tr.int td.c-date, .led tr.int .c-memo, .led tr.int .c-pool { color: var(--ink-2); }
+.led tr.int .c-date, .led tr.int .c-memo, .led tr.int .c-pool { color: var(--ink-2); }
 .led .muted-n, .led .muted-n .dim { color: var(--ink-3); }
 .pool { font-size: var(--t-14); display: inline-flex; align-items: center; gap: 6px; }
 .arr { display: inline-flex; }
@@ -228,7 +229,7 @@ table.led { width: 100%; border-collapse: collapse; font-size: var(--t-16); line
 .led .memo .blk { display: block; }
 .unk { color: var(--ink-2); }
 /* fee: its own signed posting, one line, ink, under the paying row */
-.led tr.fee td { padding-block: 0 8px; font-size: var(--t-14); line-height: 20px; }
+.led tr.fee > * { padding-block: 0 8px; font-size: var(--t-14); line-height: 20px; }
 .led tr.fee .lbl { color: var(--ink-2); }
 .txid { display: inline-flex; align-items: center; gap: 2px; font-size: var(--t-14); white-space: nowrap; }
 .copy { width: 32px; height: 32px; margin: -6px 0; display: inline-grid; place-items: center; border: 0; background: none; cursor: pointer; color: var(--ink); border-radius: var(--radius); position: relative; }
@@ -253,23 +254,23 @@ tr.calc td { padding-top: 0; padding-bottom: var(--s4); }
 .calc-in .say + .say { margin-top: 0; }
 
 /* totals: single rule above subtotals, double rule under the balance */
-.led tfoot td { padding-block: 6px; }
-.led tfoot tr.first td { border-top: 1px solid var(--ink); padding-top: 14px; }
+.led tfoot :is(td, th) { padding-block: 6px; }
+.led tfoot tr.first > * { border-top: 1px solid var(--ink); padding-top: 14px; }
 .led tfoot .lab { font-weight: 500; }
 .led tfoot .ex { color: var(--ink-2); font-size: var(--t-14); }
-.led tfoot tr.bal td { font-weight: 600; font-size: var(--t-18); padding-block: 12px 10px; }
+.led tfoot tr.bal > * { font-weight: 600; font-size: var(--t-18); padding-block: 12px 10px; }
 .led tfoot tr.bal td.ex { font-weight: 400; font-size: var(--t-14); }
 .led tfoot tr.bal td.tot { border-top: 1px solid var(--ink); border-bottom: 3px double var(--ink); }
 
 /* incomplete row: a left rule, no fill */
-.led tr.part td:first-child { position: relative; }
-.led tr.part td:first-child::before { content: ""; position: absolute; left: -12px; top: 0; bottom: 0; width: 3px; background: var(--ink); }
+.led :where(tr.part, tr.part-fee) > :first-child { position: relative; } /* lower than the phone sticky date */
+.led tr.part > :first-child::before { content: ""; position: absolute; left: -12px; top: 0; bottom: 0; width: 3px; background: var(--ink); }
 .part-note { display: block; color: var(--ink); }
 
 /* below the totals: pending, on the ledger's own columns */
 .after { margin-top: var(--s7); }
 .after > .k { font-size: var(--t-16); font-weight: 600; line-height: 24px; padding-bottom: var(--s2); border-bottom: 1px solid var(--ink); }
-.led.pendt tbody tr.tx td { border-top: 0; border-bottom: 1px solid var(--hair); }
+.led.pendt tbody tr.tx > * { border-top: 0; border-bottom: 1px solid var(--hair); }
 .tag.muted { color: var(--ink-2); }
 .pend { display: grid; grid-template-columns: auto auto 1fr; column-gap: var(--s3); row-gap: 2px; padding-block: var(--s3); border-bottom: 1px solid var(--hair); align-items: baseline; font-size: var(--t-14); line-height: 20px; }
 .pend .n { text-align: right; }
@@ -290,18 +291,7 @@ tr.calc td { padding-top: 0; padding-bottom: var(--s4); }
 .state .side dt, .state .side dd { margin: 0; padding-block: 10px; }
 .state .side dt { color: var(--ink-2); }
 
-/* ---------- motion: one orchestrated moment (hero sum lands line by line) ---------- */
-@media (prefers-reduced-motion: no-preference) {
-  .eq-lines > * { animation: line-in 420ms cubic-bezier(.2,.7,.2,1) both; }
-  .eq-lines > :nth-child(2) { animation-delay: 140ms; }
-  .eq-lines > :nth-child(3) { animation-delay: 280ms; }
-  .eq-lines > .eq-sub { animation: rule-in 360ms 460ms cubic-bezier(.2,.7,.2,1) both; transform-origin: right; }
-  .eq-lines > .eq-res { animation-delay: 640ms; }
-  .eq-lines > .eq-dbl { animation: rule-in 360ms 820ms cubic-bezier(.2,.7,.2,1) both; transform-origin: right; }
-  .eq-fiat { animation: line-in 420ms 980ms both; }
-}
-@keyframes line-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes rule-in { from { transform: scaleX(0); } }
+/* ---------- motion: none on the hero (M-51 decision: the line-in replayed on every render) ---------- */
 
 /* ---------- phone 390 ---------- */
 @media (max-width: 760px) {
@@ -389,13 +379,13 @@ tr.calc td { padding-top: 0; padding-bottom: var(--s4); }
   .led.phone .pin { position: sticky; left: 0; display: inline-block; }
   .led.phone .disc { margin: 0; }
   .led.has-part.phone .c-date, .led.has-part.phone th.h-date, .led.has-part.phone tr.discrow td { padding-left: 8px; }
-  .led.phone tfoot td { white-space: nowrap; }
+  .led.phone tfoot > tr > * { white-space: nowrap; }
   .led.phone tfoot .lab { white-space: normal; font-size: var(--t-12); line-height: 16px; }
-  .led.phone tfoot tr.bal td { font-size: var(--t-14); }
+  .led.phone tfoot tr.bal > * { font-size: var(--t-14); }
   .led.phone tr.calc td { padding-right: 0; }
   .led.phone .calc-in { position: sticky; left: 0; width: calc(100vw - 2 * var(--margin) - 30px); max-width: none; font-size: 13px; line-height: 18px; }
   .led.phone .tag.hlz { margin-left: 0; padding: 0 4px; }
-  .led.phone tr.part td:first-child::before { left: 0; }
+  .led.phone tr.part > :first-child::before { left: 0; }
   .scroll-hint { display: block; font-size: var(--t-14); line-height: 20px; color: var(--ink-2); margin-top: var(--s2); }
 
   .state { padding-top: var(--s6); }
@@ -490,8 +480,7 @@ select.tag option { color: var(--ink); background: var(--paper); }
 .memo-toggle { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; min-height: 24px; }
 .copy .icon { width: 16px; height: 16px; }
 .txid > span:first-child { font-variant-numeric: tabular-nums; }
-.led tr.part-fee td:first-child { position: relative; }
-.led tr.part-fee td:first-child::before { content: ""; position: absolute; left: -12px; top: 0; bottom: 0; width: 3px; background: var(--ink); }
+.led tr.part-fee > :first-child::before { content: ""; position: absolute; left: -12px; top: 0; bottom: 0; width: 3px; background: var(--ink); }
 .led.pendt thead.sr { position: absolute; }
 .led.pendt .type .small { display: block; }
 
@@ -541,8 +530,59 @@ table.plain .r { text-align: right; }
   select.tag.hlz { padding: 0 16px 0 4px; margin: 0; min-height: 0; }
   .state .do .actions { display: grid; gap: var(--s2); }
   .stages li { grid-template-columns: 24px 1fr; }
-  .led.phone tr.part-fee td:first-child::before { left: 0; }
+  .led.phone tr.part-fee > :first-child::before { left: 0; }
   .toast { bottom: var(--s4); }
+}
+
+/* ---------- app markup from the review fixes (dev-app): only what the new elements need ---------- */
+/* unknown and sub-cent values: a dash is never red or green (M-55), «<0,01» is not a real zero */
+.na, .led .na, .sum .v.na, .sum .v.na .u { color: var(--ink-3); }
+/* the screen-reader text of a dash stays inside the scrolling table (it widened the phone page) */
+.na, .led .type, .led .c-date { position: relative; }
+.tiny { color: var(--ink-2); }
+.zero, .zero .dim, .led .zero, .led .zero .dim { color: var(--ink-2); }
+.miss { font-size: var(--t-12); line-height: 0; margin-left: 1px; }
+.ge { margin-right: 2px; }
+/* summary below 1280 px: three terms on line 1, «= Итог» on line 2 (M-01) */
+.sum.dk.split { row-gap: var(--s3); }
+.sum-g { display: grid; justify-content: start; align-items: baseline; column-gap: var(--s3); }
+.sum .note { font-size: var(--t-14); line-height: 20px; color: var(--red); white-space: nowrap; text-align: right; margin-right: var(--s6); }
+.sum.ph .note { grid-column: 1 / -1; margin-right: 0; }
+.sum-int { border-top: 1px solid var(--ink); padding-block: var(--s3) var(--s4); }
+.csv-pend code { font: inherit; }
+/* journal: block height, moved amount, manual type change */
+.led .hgt, .led .moved { display: block; color: var(--ink-2); font-size: var(--t-12); line-height: 16px; font-weight: 400; }
+.led .type .ovr { display: block; color: var(--ink-2); }
+.link.inline { display: inline-flex; min-height: 44px; margin-block: -12px; padding-inline: 0; vertical-align: baseline; }
+.led.desk col.c-bal { width: calc(var(--col) + var(--gut)); }
+.led tr.more td { padding-block: var(--s4); border-top: 1px solid var(--hair); }
+.led tr.more .hint { margin-left: var(--s3); }
+.led tfoot tr.allnote th { text-align: left; font-weight: 500; padding-top: var(--s4); }
+.led tfoot tr.caveat td { color: var(--red); font-size: var(--t-14); line-height: 20px; }
+.led .memo-t, .memo-toggle { unicode-bidi: isolate; white-space: pre-line; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { position: static; }
+.scroll-wrap.at-end::after { display: none; }
+.pend-note { margin-top: var(--s2); }
+/* period as text + «изменить» (C-07 C) */
+.period-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); font-size: var(--t-14); }
+.period-line .p-lab { color: var(--ink-2); }
+.period-line .p-text { font-weight: 500; }
+.tools .period { margin-top: var(--s2); }
+/* UFVK: a real disclosure button (M-21) */
+.label-in { display: inline-flex; align-items: center; gap: var(--s1); }
+button.abbr { background: none; border: 0; padding: 0 var(--s1); min-height: 44px; font: 500 var(--t-14)/20px var(--f); color: var(--ink); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.what-ufvk { max-width: 60ch; }
+/* hero and «Как посчитано»: the second, true sum «в книге» (M-07) */
+.eq-book { grid-column: 1 / -1; margin-top: var(--s4); padding-top: var(--s2); border-top: 1px solid var(--hair); font-size: var(--t-14); line-height: 20px; color: var(--ink-2); }
+.calc-in .cl.book { color: var(--ink-2); margin-top: var(--s2); }
+/* «Сводка по месяцам и годам»: one closed disclosure (C-01 A) */
+details.tax > summary { cursor: pointer; min-height: 44px; padding-top: var(--s2); }
+details.tax > summary .k-in { display: inline; font: inherit; }
+details.tax .tax-body { margin-top: var(--s3); }
+@media (max-width: 760px) {
+  .link.inline { min-height: 48px; margin-block: -14px; }
+  .sum .note { white-space: normal; }
 }
 
 @media print {
