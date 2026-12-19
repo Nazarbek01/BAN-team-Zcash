@@ -51,7 +51,7 @@ interface FieldError { key: Key; vars?: Record<string, string | number> }
 
 const CATEGORY_KEY: Record<Category, Key> = { income: 'income', expense: 'expense', transfer: 'transfer.short' };
 const POOL_NAME: Record<RawTx['pool'], string | Key> = {
-  orchard: 'Orchard', sapling: 'Sapling', transparent: 'Transparent', ironwood: 'Ironwood',
+  orchard: 'Orchard', sapling: 'Sapling', transparent: 'pool.transparent', ironwood: 'Ironwood',
   mixed: 'pool.mixed', unknown: 'pool.unknown',
 };
 const poolName = (p: RawTx['pool']) => { const n = POOL_NAME[p]; return n.includes('.') ? t(n as Key) : n; };
@@ -1172,7 +1172,16 @@ export function mountApp(root: HTMLElement) {
       region.addEventListener('scroll', sync, { passive: true });
       requestAnimationFrame(sync);
       box.append(skip, h('p', { class: 'scroll-hint' }, t('res.scrollHint')), wrap);
-    } else box.append(skip, wrap);
+    } else {
+      // Sticky header only works when the box does not scroll sideways (AD-12, see style.css .scroll.fits).
+      const fit = () => {
+        region.classList.remove('fits');
+        region.classList.toggle('fits', region.scrollWidth <= region.clientWidth + 1);
+      };
+      requestAnimationFrame(fit);
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(fit)).observe(wrap);
+      box.append(skip, wrap);
+    }
     parts.push(box);
     if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cur.byId));
     if (!testnet) {
