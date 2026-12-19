@@ -12,6 +12,7 @@ import type {
 } from '../types';
 import { download, downloadFx, h, icon, reducedMotion } from './dom';
 import { currencyMenu } from './currency-menu';
+import { birthdayHelp } from './birthday-help';
 import {
   fmtDate, fmtFiat, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
@@ -75,7 +76,7 @@ export function mountApp(root: HTMLElement) {
   });
   const bdInput = h('input', {
     id: 'birthday', name: 'zl-birthday', type: 'text', inputmode: 'numeric', autocomplete: 'off',
-    placeholder: '2800000', 'aria-describedby': 'birthday-hint birthday-est birthday-error',
+    placeholder: '', 'aria-describedby': 'birthday-hint birthday-est birthday-error',
   });
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
   const toast = h('p', { class: 'toast', role: 'status', 'aria-live': 'polite' });
@@ -392,7 +393,12 @@ export function mountApp(root: HTMLElement) {
         h('p', { id: 'birthday-hint', class: 'hint' }, t('birthday.hint')),
         bdEstEl,
         bdErrorEl,
-        h('details', { class: 'more' }, h('summary', {}, t('birthday.how')), h('p', {}, t('birthday.howText'))),
+        birthdayHelp(() => (keyPresent() ? keyNetwork() : 'main'), (height) => {
+          bdInput.value = String(height);
+          if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
+          updateEstimate();
+          bdInput.focus();
+        }),
       ),
       // Actions: secondary left, primary right (B4); on phones primary on top (CSS).
       h('div', { class: 'form-actions' },
