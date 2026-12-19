@@ -1,5 +1,4 @@
 import type { LedgerReport, LedgerRow, Network } from '../types';
-import type { PricedRow } from './report';
 
 const HEADERS = [
   'date', 'type', 'amount_zec', 'fee_zec', 'price_usd', 'amount_usd', 'price_kzt',
@@ -20,7 +19,7 @@ export function csvField(value: unknown, forceText = false): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function csvRow(row: LedgerRow & Partial<PricedRow>): string {
+function csvRow(row: LedgerRow): string {
   const fields = [
     row.date, row.category, row.amountZec.toFixed(8),
     row.feeKnown === false ? '' : row.feeZec.toFixed(8),

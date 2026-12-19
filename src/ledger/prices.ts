@@ -5,7 +5,8 @@ const CACHE_KEY = 'zl.prices.v2';
 // Keep prices[date] numeric for the shared USD contract and existing sample data.
 // A symbol keeps the optional second currency out of the list of UTC dates.
 export const KZT = Symbol('ZEC/KZT');
-export type DailyPrices = PriceTable & { [KZT]?: PriceTable };
+export const REFERENCE_FX = Symbol('Frankfurter reference dates');
+export type DailyPrices = PriceTable & { [KZT]?: PriceTable; [REFERENCE_FX]?: Set<string> };
 
 export function validPrice(value: unknown): value is number {
   return typeof value === 'number' && value > 0 && Number.isSafeInteger(Math.round(value * 1_000_000));
@@ -16,12 +17,16 @@ function decodeSnapshot(data: unknown): DailyPrices {
       !data.days || typeof data.days !== 'object') return {};
   const usd: PriceTable = {};
   const kzt: PriceTable = {};
+  const referenceDates = new Set<string>();
   for (const [date, pair] of Object.entries(data.days)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !pair) continue;
     if (validPrice(pair.usd)) usd[date] = pair.usd;
-    if (validPrice(pair.kzt)) kzt[date] = pair.kzt;
+    if (validPrice(pair.kzt)) {
+      kzt[date] = pair.kzt;
+      if (pair.fxSource === 'Frankfurter') referenceDates.add(date);
+    }
   }
-  return Object.assign(usd, { [KZT]: kzt });
+  return Object.assign(usd, { [KZT]: kzt, [REFERENCE_FX]: referenceDates });
 }
 
 /** Always fetch the same public snapshot, independent of the wallet's dates. */

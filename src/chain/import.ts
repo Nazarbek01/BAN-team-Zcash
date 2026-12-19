@@ -14,10 +14,16 @@ function isMember<T extends string>(value: unknown, choices: readonly T[]): valu
   return choices.some((choice) => choice === value);
 }
 
+export class TransactionError extends Error {
+  constructor(readonly row: number, readonly field: string, reason: string) {
+    super(`Transaction ${row}, ${field}: ${reason}.`);
+  }
+}
+
 function parseRow(value: unknown, index: number, seen: Set<string>): RawTx {
   // Never echo file contents, including JSON parser diagnostics, into the UI or logs.
   const invalid = (field: string, reason: string) =>
-    new Error(`Transaction ${index + 1}, ${field}: ${reason}.`);
+    new TransactionError(index + 1, field, reason);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw invalid('row', 'expected an object');
   }
@@ -60,6 +66,8 @@ export function parseTransactions(json: string): RawTx[] {
   } catch {
     throw new Error('Invalid JSON. Select a UTF-8 transaction file.');
   }
+  // Also accept the wrapper supported by the original file picker.
+  if (data && typeof data === 'object' && 'transactions' in data) data = data.transactions;
   if (!Array.isArray(data)) throw new Error('Expected a JSON array of transactions.');
   const seen = new Set<string>();
   return data.map((row, i) => parseRow(row, i, seen));
