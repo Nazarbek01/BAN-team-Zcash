@@ -1,4 +1,15 @@
+import { execSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
+
+// Commit shown in the footer so judges can match the site to the submitted commit.
+// Netlify sets COMMIT_REF; locally fall back to git.
+const commit = process.env.COMMIT_REF ?? (() => {
+  try {
+    return execSync('git rev-parse HEAD').toString().trim();
+  } catch {
+    return '';
+  }
+})();
 
 // Strict Content-Security-Policy for production builds: the page may only talk to
 // the lightwalletd proxy and the price API. (Not in dev: Vite HMR needs websockets.)
@@ -32,6 +43,7 @@ const isolation = {
 
 export default defineConfig({
   plugins: [cspPlugin()],
+  define: { 'import.meta.env.VITE_COMMIT_REF': JSON.stringify(commit) },
   server: { headers: isolation },
   preview: { headers: isolation },
   build: { target: 'es2022' },

@@ -1,253 +1,736 @@
-import { detectNetwork, getScanner, type ScannerKind } from '../chain';
+import { getScanner } from '../chain';
 import { SAMPLE_PRICES } from '../chain/mock';
-import { explorerUrl, toCsv } from '../ledger/csv';
-import { fetchDailyPrices } from '../ledger/prices';
-import { buildReport } from '../ledger/report';
-import type { Category, LedgerReport, Network, PriceTable, RawTx } from '../types';
-import { download, fmtUsd, fmtZec, h } from './dom';
+import { ImportScanner } from '../chain/import';
+import { toCsv } from '../ledger/csv';
+import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
+import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
+import type {
+  Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
+} from '../types';
+import { download, h, icon } from './dom';
+import {
+  fmtDate, fmtInt, fmtKzt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
+  type Key, type Lang,
+} from './i18n';
+import {
+  checkBirthday, checkKey, classifyError, estimateTime, looksLikeSeed, MIN_BIRTHDAY, scrub,
+  type FailKind,
+} from './validate';
 
-interface State {
+const REPO_URL = 'https://github.com/Nazarbek01/BAN-team-Zcash';
+const COMMIT: string | undefined = import.meta.env.VITE_COMMIT_REF;
+
+type Source = 'sample' | 'webzjs' | 'import';
+type View = 'form' | 'results';
+
+interface Data {
   txs: RawTx[];
-  prices: PriceTable;
+  prices: DailyPrices;
   network: Network;
-  source: ScannerKind;
+  source: Source;
+  fileName?: string;
+  /** Re-categorisations, in memory only: they contain txids, so never in localStorage. */
   overrides: Record<string, Category>;
 }
 
-const OVERRIDES_KEY = 'zl.overrides.v1';
-const CATEGORY_LABEL: Record<Category, string> = {
-  income: 'Income',
-  expense: 'Expense',
-  transfer: 'Internal transfer',
+interface Failure { kind: FailKind; detail: string; keyErased: boolean }
+interface FieldError { key: Key; vars?: Record<string, string | number> }
+
+const CATEGORY_KEY: Record<Category, Key> = { income: 'income', expense: 'expense', transfer: 'transfer.short' };
+const CATEGORY_SIGN: Record<Category, string> = { income: '+', expense: '−', transfer: '⇄' };
+const POOL_NAME: Record<RawTx['pool'], string | Key> = {
+  orchard: 'Orchard', sapling: 'Sapling', transparent: 'Transparent', ironwood: 'Ironwood',
+  mixed: 'pool.mixed', unknown: 'pool.unknown',
 };
 
+/** WebKit/Blink mask a text field with dots without making it a password (no "save password" prompt). */
+const CAN_MASK = typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
+
 export function mountApp(root: HTMLElement) {
-  let state: State | null = null;
+  // ---------- state ----------
+  let view: View = 'form';
+  let data: Data | null = null;
+  let failure: Failure | null = null;
+  let busy: { pct: number | null; message: string } | null = null;
+  let runId = 0;
+  let lastSource: Source = 'webzjs';
+  let lastFile: File | null = null;
+  let keyVisible = false;
+  let keyErasedAfterScan = false;
+  const filter = { from: '', to: '' };
+  const errors: { key?: FieldError; bd?: FieldError } = {};
 
-  const keyInput = h('textarea', {
-    id: 'ufvk', rows: '3', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off',
-    placeholder: 'uview1… (mainnet) or uviewtest1… (testnet)',
+  // ---------- persistent form controls (keep their values across re-renders) ----------
+  const keyInput = h('input', {
+    id: 'ufvk', name: 'zl-viewing-key', type: CAN_MASK ? 'text' : 'password',
+    class: CAN_MASK ? 'masked mono' : 'mono',
+    autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+    'data-1p-ignore': 'true', 'data-lpignore': 'true', 'data-form-type': 'other',
+    'aria-describedby': 'ufvk-hint ufvk-error',
   });
-  const birthdayInput = h('input', {
-    id: 'birthday', type: 'number', min: '419200', inputmode: 'numeric', placeholder: 'e.g. 3600000',
+  const bdInput = h('input', {
+    id: 'birthday', name: 'zl-birthday', type: 'text', inputmode: 'numeric', autocomplete: 'off',
+    placeholder: '2800000', 'aria-describedby': 'birthday-hint birthday-est birthday-error',
   });
-  const scanBtn = h('button', { class: 'primary', type: 'submit' }, 'Scan privately');
-  const sampleBtn = h('button', { type: 'button', class: 'ghost' }, 'Try with sample data');
-  const status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' });
-  const results = h('section', { class: 'results', hidden: true });
+  const fileInput = h('input', { type: 'file', accept: '.json,application/json', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  const toast = h('p', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+  let toastTimer = 0;
 
-  const form = h('form', { class: 'card key-form' },
-    h('label', { for: 'ufvk' }, 'Unified Full Viewing Key'),
-    keyInput,
-    h('div', { class: 'row' },
-      h('div', { class: 'field' },
-        h('label', { for: 'birthday' }, 'Wallet birthday (block height)'),
-        birthdayInput,
-      ),
-      h('div', { class: 'actions' }, sampleBtn, scanBtn),
-    ),
-    h('p', { class: 'hint' },
-      'The key stays in this browser tab. Blocks are downloaded from a public lightwalletd server and decrypted locally. ',
-      'A viewing key can see all history but cannot spend.'),
-    status,
-  );
+  // Elements rebuilt by render(); kept here so small updates do not need a full render.
+  let keyErrorEl: HTMLElement | null = null;
+  let bdErrorEl: HTMLElement | null = null;
+  let bdEstEl: HTMLElement | null = null;
+  let forgetBtn: HTMLButtonElement | null = null;
+  let scanBtn: HTMLButtonElement | null = null;
+  let progressEl: HTMLElement | null = null;
+  let reportEl: HTMLElement | null = null;
 
-  root.replaceChildren(
-    h('header', { class: 'top' },
-      h('div', { class: 'brand' },
-        h('span', { class: 'logo', 'aria-hidden': 'true' }, 'ⓩ'),
-        h('div', {}, h('h1', {}, 'Zcash Ledger'), h('p', {}, 'Private books for shielded money')),
-      ),
-    ),
-    h('main', {},
-      h('section', { class: 'intro' },
-        h('h2', {}, 'Get paid privately. Keep honest books.'),
-        h('p', {},
-          'Paste a viewing key and get an accountant-ready ledger: income, expenses and fees, ',
-          'change kept apart from real spending, memos as payment purpose, USD value on the day of each payment, CSV export.'),
-      ),
-      form,
-      results,
-    ),
-    h('footer', { class: 'foot' },
-      'Open source · runs entirely in your browser · built at Zcash Build Weekend 2026'),
-  );
+  // ---------- helpers ----------
+  const keyPresent = () => keyInput.value.trim().length > 0;
+  const keyNetwork = (): Network => (keyInput.value.trim().toLowerCase().startsWith('uviewtest1') ? 'test' : 'main');
 
-  const setBusy = (busy: boolean) => {
-    scanBtn.disabled = busy;
-    sampleBtn.disabled = busy;
-    keyInput.disabled = busy;
-    birthdayInput.disabled = busy;
-  };
+  function say(msg: string) {
+    toast.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => { toast.textContent = ''; }, 4500);
+  }
 
-  async function run(source: ScannerKind) {
-    status.className = 'status';
-    let network: Network = 'main';
+  function eraseKey() {
+    keyInput.value = '';
+    keyVisible = false;
+    applyKeyMask();
+    syncForget();
+  }
+
+  function applyKeyMask() {
+    if (CAN_MASK) keyInput.classList.toggle('masked', !keyVisible);
+    else keyInput.type = keyVisible ? 'text' : 'password';
+  }
+
+  function syncForget() {
+    if (forgetBtn) forgetBtn.hidden = !keyPresent();
+  }
+
+  function showFieldError(field: 'key' | 'bd') {
+    const el = field === 'key' ? keyErrorEl : bdErrorEl;
+    const input = field === 'key' ? keyInput : bdInput;
+    const err = errors[field];
+    input.setAttribute('aria-invalid', err ? 'true' : 'false');
+    input.closest('.control')?.classList.toggle('invalid', !!err);
+    if (!el) return;
+    el.hidden = !err;
+    el.replaceChildren(...(err ? [icon('warn'), h('span', {}, `${t('err.prefix')} ${t(err.key, err.vars)}`)] : []));
+  }
+
+  function validateKey(): ReturnType<typeof checkKey> {
+    const r = checkKey(keyInput.value);
+    if (!r.ok && r.clear) eraseKey();
+    errors.key = r.ok ? undefined : { key: r.error };
+    showFieldError('key');
+    return r;
+  }
+
+  function validateBirthday(network: Network): ReturnType<typeof checkBirthday> {
+    const r = checkBirthday(bdInput.value, network);
+    errors.bd = r.ok ? undefined : { key: r.error, vars: r.vars && { tip: fmtInt(Number(r.vars.tip)) } };
+    showFieldError('bd');
+    return r;
+  }
+
+  function updateEstimate() {
+    if (!bdEstEl) return;
+    const n = Number(bdInput.value.replace(/[\s_.,]/g, ''));
+    const valid = Number.isInteger(n) && n >= MIN_BIRTHDAY;
+    const ts = valid ? estimateTime(keyNetwork(), n) : 0;
+    bdEstEl.hidden = !valid || ts * 1000 > Date.now();
+    if (!bdEstEl.hidden) bdEstEl.textContent = t('birthday.estimate', { date: fmtDate(utcDate(ts)) });
+  }
+
+  // ---------- events on persistent controls ----------
+  keyInput.addEventListener('input', () => {
+    if (looksLikeSeed(keyInput.value)) {
+      eraseKey();
+      errors.key = { key: 'err.seed' };
+      showFieldError('key');
+      return;
+    }
+    if (errors.key && errors.key.key !== 'err.seed') { errors.key = undefined; showFieldError('key'); }
+    syncForget();
+    updateEstimate();
+  });
+  keyInput.addEventListener('blur', () => { if (keyPresent()) validateKey(); });
+  bdInput.addEventListener('input', () => {
+    if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
+    updateEstimate();
+  });
+  bdInput.addEventListener('blur', () => { if (bdInput.value.trim()) validateBirthday(keyNetwork()); });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files?.[0];
+    fileInput.value = '';
+    if (f) void run('import', f);
+  });
+
+  // ---------- actions ----------
+  function submit() {
+    if (busy) return;
+    const k = validateKey();
+    const b = validateBirthday(k.ok ? k.network : keyNetwork());
+    if (!k.ok) { keyInput.focus(); return; }
+    if (!b.ok) { bdInput.focus(); return; }
+    void run('webzjs');
+  }
+
+  async function run(source: Source, file?: File) {
+    if (busy) return; // B15: a double click never starts two scans
+    const id = ++runId;
+    lastSource = source;
+    if (file) lastFile = file;
+    failure = null;
+
+    let scanner: Scanner;
     let ufvk = '';
-    let birthday = 0;
+    let birthdayHeight = 0;
+    let network: Network = 'main';
     if (source === 'webzjs') {
-      ufvk = keyInput.value.trim();
-      const net = detectNetwork(ufvk);
-      if (!net) return fail('This does not look like a Unified Full Viewing Key (it should start with uview1 or uviewtest1).');
-      network = net;
-      birthday = Number(birthdayInput.value);
-      if (!Number.isInteger(birthday) || birthday < 1) return fail('Enter the block height the wallet was created at. Scanning starts there.');
+      const k = checkKey(keyInput.value);
+      const b = k.ok ? checkBirthday(bdInput.value, k.network) : null;
+      if (!k.ok || !b?.ok) { submit(); return; }
+      ufvk = k.ufvk;
+      network = k.network;
+      birthdayHeight = b.height;
+      scanner = getScanner('webzjs');
+    } else if (source === 'import') {
+      if (!lastFile) return;
+      scanner = new ImportScanner(lastFile);
+    } else {
+      scanner = getScanner('sample');
     }
 
-    setBusy(true);
-    try {
-      const txs = await getScanner(source).scan(
-        { ufvk, birthdayHeight: birthday, network },
-        (p) => { status.textContent = p.message; },
-      );
-      // Forget the key as soon as the scan is done.
-      keyInput.value = '';
+    busy = { pct: null, message: '' };
+    render();
+    progressEl?.scrollIntoView({ block: 'nearest' });
+    const onProgress = (p: ScanProgress) => {
+      if (id !== runId || !busy) return;
+      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: p.message };
+      paintProgress();
+    };
 
-      let prices: PriceTable = {};
+    try {
+      const txs = await scanner.scan({ ufvk, birthdayHeight, network }, onProgress);
+      ufvk = '';
+      if (id !== runId) return; // cancelled meanwhile
+      if (source === 'webzjs') { eraseKey(); keyErasedAfterScan = true; } else keyErasedAfterScan = false;
+
+      let prices: DailyPrices = {};
       if (source === 'sample') {
-        prices = SAMPLE_PRICES;
+        prices = await samplePrices();
       } else {
-        const times = txs.map((t) => t.timestamp).filter((t): t is number => t != null);
+        const times = txs.map((x) => x.timestamp).filter((x): x is number => x != null);
         if (times.length) {
-          status.textContent = 'Fetching ZEC/USD daily prices…';
+          onProgress({ stage: 'reading', message: t('progress.prices') });
           prices = await fetchDailyPrices(Math.min(...times), Math.max(...times));
         }
       }
-      state = { txs, prices, network, source, overrides: loadOverrides() };
-      status.textContent = `${txs.length} transactions found.`;
+      if (id !== runId) return;
+      data = { txs, prices, network, source, fileName: lastFile?.name, overrides: {} };
+      filter.from = '';
+      filter.to = '';
+      busy = null;
+      view = 'results';
       render();
+      document.getElementById('results-title')?.focus();
     } catch (e) {
-      console.error(e);
-      fail(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+      ufvk = '';
+      if (id !== runId) return;
+      const raw = e instanceof Error ? e.message : String(e);
+      const detail = scrub(raw);
+      console.warn('scan failed:', detail); // never the raw error: it may echo the key
+      const erased = source === 'webzjs';
+      if (erased) eraseKey();
+      failure = { kind: source === 'import' ? 'import' : classifyError(raw), detail, keyErased: erased };
+      busy = null;
+      view = 'form';
+      render();
+      document.getElementById('fail-title')?.focus();
     }
   }
 
-  function fail(msg: string) {
-    status.className = 'status error';
-    status.textContent = msg;
+  function cancel() {
+    runId++; // results of the running scan are ignored from now on
+    busy = null;
+    if (lastSource === 'webzjs') eraseKey();
+    render();
+    say(t('progress.cancelled'));
+    keyInput.focus();
   }
 
-  form.addEventListener('submit', (e) => { e.preventDefault(); void run('webzjs'); });
-  sampleBtn.addEventListener('click', () => void run('sample'));
+  function forget() {
+    eraseKey();
+    errors.key = undefined;
+    if (data?.source === 'webzjs') { data = null; view = 'form'; }
+    render();
+    say(t('forget.done'));
+    keyInput.focus();
+  }
 
+  function newScan() {
+    data = null;
+    view = 'form';
+    failure = null;
+    render();
+    keyInput.focus();
+  }
+
+  function editBirthday() {
+    newScan();
+    bdInput.focus();
+    bdInput.select();
+  }
+
+  // ---------- render ----------
   function render() {
-    if (!state) return;
-    const s = state;
-    const report = buildReport(s.txs, s.prices, s.overrides);
-    results.hidden = false;
-    const parts: (HTMLElement | null)[] = [
-      s.source === 'sample'
-        ? h('p', { class: 'banner' }, 'Sample data: an invented design studio, illustrative prices. Paste a real viewing key to see your own books.')
-        : null,
-      summary(report),
-      toolbar(report, s.network),
-      ledgerTable(report, s.network, (txid, cat) => {
-        s.overrides[txid] = cat;
-        saveOverrides(s.overrides);
-        render();
-      }),
-      months(report),
-    ];
-    results.replaceChildren(...parts.filter((n): n is HTMLElement => n !== null));
+    keyErrorEl = bdErrorEl = bdEstEl = null;
+    forgetBtn = scanBtn = null;
+    progressEl = reportEl = null;
+    root.replaceChildren(
+      header(),
+      h('main', { id: 'main' },
+        ...(view === 'results' && data ? resultsView(data) : formView()),
+      ),
+      footer(),
+      toast,
+      fileInput,
+    );
   }
 
-  function toolbar(report: LedgerReport, network: Network) {
-    return h('div', { class: 'toolbar' },
-      h('h3', {}, 'Ledger'),
-      h('div', { class: 'actions' },
+  function header() {
+    const switcher = h('div', { class: 'lang', role: 'group', 'aria-label': t('lang.label') },
+      ...LANGS.map((l: Lang) => h('button', {
+        type: 'button', class: 'lang-btn', lang: l, 'aria-pressed': String(l === getLang()),
+        onclick: () => { if (l !== getLang()) { setLang(l); render(); } },
+      }, LANG_LABEL[l])));
+    return h('header', { class: 'top' },
+      h('div', { class: 'brand' },
+        h('span', { class: 'logo', 'aria-hidden': 'true' }, 'ⓩ'),
+        h('div', {}, h('h1', {}, 'Zcash Ledger'), h('p', {}, t('brand.tagline'))),
+      ),
+      switcher,
+    );
+  }
+
+  function footer() {
+    return h('footer', { class: 'foot' },
+      h('p', {},
+        h('a', { href: REPO_URL, rel: 'noopener noreferrer' }, t('foot.source')),
+        COMMIT ? ` · ${t('foot.commit', { sha: COMMIT.slice(0, 7) })}` : '',
+        ' · ', t('foot.local'),
+      ),
+      getLang() === 'kk' ? h('p', {}, t('kk.draft')) : null,
+    );
+  }
+
+  function formView(): HTMLElement[] {
+    keyErrorEl = h('p', { id: 'ufvk-error', class: 'field-error', role: 'alert', hidden: true });
+    bdErrorEl = h('p', { id: 'birthday-error', class: 'field-error', role: 'alert', hidden: true });
+    bdEstEl = h('p', { id: 'birthday-est', class: 'hint estimate', hidden: true });
+    keyInput.placeholder = t('key.placeholder');
+    keyInput.disabled = bdInput.disabled = !!busy;
+
+    const eye = h('button', {
+      type: 'button', class: 'eye', 'aria-controls': 'ufvk', 'aria-pressed': String(keyVisible),
+      'aria-label': t(keyVisible ? 'key.hideAria' : 'key.showAria'),
+      onclick: () => {
+        keyVisible = !keyVisible;
+        applyKeyMask();
+        eye.replaceChildren(icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
+        eye.setAttribute('aria-pressed', String(keyVisible));
+        eye.setAttribute('aria-label', t(keyVisible ? 'key.hideAria' : 'key.showAria'));
+      },
+    }, icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
+    applyKeyMask();
+
+    forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
+    scanBtn = h('button', { type: 'submit', class: 'primary', disabled: !!busy },
+      busy ? (busy.pct != null && lastSource === 'webzjs' ? t('scan.busyPct', { pct: busy.pct }) : t('scan.busy')) : t('scan.button'));
+
+    const form = h('form', { class: 'card key-form', novalidate: true, autocomplete: 'off', 'aria-labelledby': 'intro-title' },
+      // Key
+      h('div', { class: 'field' },
+        h('div', { class: 'label-row' },
+          h('label', { for: 'ufvk' }, t('key.label')),
+          forgetBtn,
+        ),
+        h('div', { class: 'control key-box' }, keyInput, eye),
+        h('p', { id: 'ufvk-hint', class: 'hint' }, t('key.hint')),
+        keyErrorEl,
+        h('details', { class: 'more' }, h('summary', {}, t('key.what')), h('p', {}, t('key.whatText'))),
+        privacyBlock(),
+      ),
+      // Birthday
+      h('div', { class: 'field' },
+        h('label', { for: 'birthday' }, t('birthday.label')),
+        h('div', { class: 'control' }, bdInput),
+        h('p', { id: 'birthday-hint', class: 'hint' }, t('birthday.hint')),
+        bdEstEl,
+        bdErrorEl,
+        h('details', { class: 'more' }, h('summary', {}, t('birthday.how')), h('p', {}, t('birthday.howText'))),
+      ),
+      // Actions: secondary left, primary right (B4); on phones primary on top (CSS).
+      h('div', { class: 'form-actions' },
+        h('button', { type: 'button', class: 'secondary', disabled: !!busy, onclick: () => void run('sample') }, t('sample.button')),
+        scanBtn,
+      ),
+      h('div', { class: 'alt-source' },
+        h('button', { type: 'button', class: 'text', disabled: !!busy, onclick: () => fileInput.click() }, t('import.button')),
+        h('span', { class: 'hint' }, t('import.hint')),
+      ),
+    );
+    form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+
+    // While scanning or after a failure, that card goes first so it is visible without scrolling (A3, E1).
+    const intro = h('section', { class: 'intro', hidden: !!(busy || failure) },
+      h('h2', { id: 'intro-title' }, t('intro.title')),
+      h('p', {}, t('intro.lead')),
+    );
+    const out: HTMLElement[] = [intro];
+    if (busy) out.push(progressCard());
+    else if (failure) out.push(failureCard(failure));
+    out.push(form);
+
+    // Restore field errors after a re-render (e.g. language switch).
+    queueMicrotask(() => { showFieldError('key'); showFieldError('bd'); updateEstimate(); });
+    return out;
+  }
+
+  function privacyBlock() {
+    const box = (title: Key, text: Key, cls: string) =>
+      h('div', { class: `flow-box ${cls}` }, h('strong', {}, t(title)), h('span', {}, t(text)));
+    return h('div', { class: 'privacy' },
+      h('p', { class: 'privacy-line' }, h('strong', {}, t('privacy.line'))),
+      h('details', { class: 'more' },
+        h('summary', {}, t('privacy.how')),
+        h('div', { class: 'flow' },
+          box('privacy.browser', 'privacy.browserText', 'local'),
+          h('span', { class: 'flow-arrow', 'aria-hidden': 'true' }, '⇄'),
+          h('div', { class: 'flow-col' },
+            box('privacy.server', 'privacy.serverText', 'remote'),
+            box('privacy.prices', 'privacy.pricesText', 'remote'),
+          ),
+        ),
+        h('p', {}, h('a', { href: `${REPO_URL}#readme`, rel: 'noopener noreferrer' }, t('privacy.more'))),
+      ),
+    );
+  }
+
+  function progressCard() {
+    const fill = h('div', { class: 'bar-fill' });
+    const bar = h('div', {
+      class: 'bar', role: 'progressbar', 'aria-label': t('progress.title'),
+      'aria-valuemin': '0', 'aria-valuemax': '100',
+    }, fill);
+    const msg = h('p', { class: 'progress-msg', role: 'status', 'aria-live': 'polite' });
+    progressEl = h('section', { class: 'card progress', 'aria-labelledby': 'progress-title' },
+      h('h2', { id: 'progress-title' }, t('progress.title')),
+      bar,
+      msg,
+      lastSource === 'webzjs' ? h('p', { class: 'hint' }, t('progress.long')) : null,
+      h('div', { class: 'form-actions' },
+        h('button', { type: 'button', class: 'secondary', onclick: cancel }, t('progress.cancel'))),
+    );
+    paintProgress();
+    return progressEl;
+  }
+
+  function paintProgress() {
+    if (!busy) return;
+    if (scanBtn) {
+      scanBtn.textContent = busy.pct != null && lastSource === 'webzjs'
+        ? t('scan.busyPct', { pct: busy.pct }) : t('scan.busy');
+    }
+    if (!progressEl) return;
+    const bar = progressEl.querySelector<HTMLElement>('.bar')!;
+    const fill = progressEl.querySelector<HTMLElement>('.bar-fill')!;
+    const msg = progressEl.querySelector<HTMLElement>('.progress-msg')!;
+    if (busy.pct != null) {
+      bar.classList.remove('indeterminate');
+      bar.setAttribute('aria-valuenow', String(busy.pct));
+      fill.style.width = `${busy.pct}%`;
+    } else {
+      bar.classList.add('indeterminate');
+      bar.removeAttribute('aria-valuenow');
+      fill.style.width = '';
+    }
+    msg.textContent = busy.pct != null ? `${busy.message} · ${busy.pct}%` : busy.message;
+  }
+
+  function failureCard(f: Failure) {
+    return h('section', { class: 'card failure', role: 'alert', 'aria-labelledby': 'fail-title' },
+      h('h2', { id: 'fail-title', tabindex: '-1' }, icon('warn'), h('span', {}, t(`fail.title.${f.kind}` as Key))),
+      h('p', {}, t(`fail.do.${f.kind}` as Key)),
+      f.keyErased ? h('p', { class: 'hint' }, t('fail.keyErased')) : null,
+      f.detail ? h('details', { class: 'more' }, h('summary', {}, t('fail.details')), h('pre', { class: 'mono' }, f.detail)) : null,
+      h('div', { class: 'form-actions' },
         h('button', {
-          type: 'button',
-          onclick: () => download(`zcash-ledger-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(report, network), 'text/csv;charset=utf-8'),
-        }, 'Export CSV'),
-        h('button', { type: 'button', class: 'ghost', onclick: () => window.print() }, 'Print / PDF'),
+          type: 'button', class: 'secondary',
+          onclick: () => {
+            if (lastSource === 'webzjs') submit();
+            else if (lastSource === 'import') fileInput.click();
+            else void run('sample');
+          },
+        }, t('fail.retry'))),
+    );
+  }
+
+  // ---------- results ----------
+  function resultsView(d: Data): HTMLElement[] {
+    const sourceText = d.source === 'sample' ? t('res.source.sample')
+      : d.source === 'import' ? t('res.source.import', { file: d.fileName ?? 'JSON' })
+        : t('res.source.webzjs', { net: t(d.network === 'main' ? 'net.main' : 'net.test') });
+    forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
+
+    const from = h('input', { id: 'f-from', type: 'date', value: filter.from });
+    const to = h('input', { id: 'f-to', type: 'date', value: filter.to });
+    const onFilter = () => { filter.from = from.value; filter.to = to.value; paintReport(); };
+    from.addEventListener('change', onFilter);
+    to.addEventListener('change', onFilter);
+
+    reportEl = h('div', { class: 'report' });
+    const out: HTMLElement[] = [
+      h('div', { class: 'result-bar' },
+        h('div', {},
+          h('p', { class: 'source' }, sourceText),
+          keyErasedAfterScan && d.source === 'webzjs' ? h('p', { class: 'hint' }, t('res.keyErased')) : null,
+        ),
+        h('div', { class: 'actions' },
+          forgetBtn,
+          h('button', { type: 'button', class: 'secondary', onclick: newScan }, t('res.new'))),
       ),
-      h('p', { class: 'hint small' }, 'The export contains transaction ids and amounts. Share it only with people you would show the viewing key to.'),
-    );
-  }
-}
-
-function summary(r: LedgerReport) {
-  const t = r.totals;
-  const tile = (label: string, zec: number, usd: number | null, cls: string) =>
-    h('div', { class: `tile ${cls}` },
-      h('span', { class: 'label' }, label),
-      h('span', { class: 'zec' }, `${fmtZec(zec)} ZEC`),
-      h('span', { class: 'usd' }, fmtUsd(usd)),
-    );
-  return h('div', { class: 'tiles' },
-    tile('Income', t.incomeZec, t.incomeUsd, 'in'),
-    tile('Expenses', t.expenseZec, t.expenseUsd, 'out'),
-    tile('Fees', t.feesZec, t.feesUsd, 'fee'),
-    tile('Net', t.netZec, t.incomeUsd - t.expenseUsd - t.feesUsd, 'net'),
-    t.missingPrices
-      ? h('p', { class: 'hint small span' }, `${t.missingPrices} transaction(s) have no USD price yet (pending or price service unavailable).`)
-      : null,
-  );
-}
-
-function ledgerTable(
-  r: LedgerReport,
-  network: Network,
-  onCategory: (txid: string, c: Category) => void,
-) {
-  const head = h('tr', {}, ...['Date', 'Category', 'Amount ZEC', 'Fee', 'USD', 'Purpose (memo)', 'Balance', 'Tx']
-    .map((c) => h('th', { scope: 'col' }, c)));
-  const body = h('tbody', {});
-  for (const row of [...r.rows].reverse()) {
-    const select = h('select', { 'aria-label': 'Category' },
-      ...(Object.keys(CATEGORY_LABEL) as Category[]).map((c) =>
-        h('option', { value: c, selected: c === row.category }, CATEGORY_LABEL[c])),
-    );
-    select.addEventListener('change', () => onCategory(row.txid, select.value as Category));
-    body.append(h('tr', { class: `cat-${row.category} st-${row.status}` },
-      h('td', { class: 'nowrap' }, row.date || 'pending'),
-      h('td', {}, select),
-      h('td', { class: 'num amount' }, fmtZec(row.amountZec, true)),
-      h('td', { class: 'num muted' }, row.feeZec ? fmtZec(row.feeZec) : ''),
-      h('td', { class: 'num' }, row.amountUsd != null ? fmtUsd(row.amountUsd) : '—'),
-      h('td', { class: 'memo' }, row.memo || h('span', { class: 'muted' }, 'no memo')),
-      h('td', { class: 'num muted' }, fmtZec(row.balanceZec)),
-      h('td', {},
-        h('a', { href: explorerUrl(row.txid, network), target: '_blank', rel: 'noopener noreferrer', class: 'mono' },
-          `${row.txid.slice(0, 8)}…`)),
-    ));
-  }
-  return h('div', { class: 'table-wrap' }, h('table', { class: 'ledger' }, h('thead', {}, head), body));
-}
-
-function months(r: LedgerReport) {
-  if (!r.byMonth.length) return null;
-  return h('div', { class: 'months' },
-    h('h3', {}, 'By month'),
-    h('div', { class: 'table-wrap' },
-      h('table', {},
-        h('thead', {}, h('tr', {}, ...['Month', 'Income ZEC', 'Income USD', 'Expenses ZEC', 'Expenses USD', 'Fees ZEC']
-          .map((c) => h('th', { scope: 'col' }, c)))),
-        h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
-          h('td', {}, m.month),
-          h('td', { class: 'num' }, fmtZec(m.incomeZec)),
-          h('td', { class: 'num' }, fmtUsd(m.incomeUsd)),
-          h('td', { class: 'num' }, fmtZec(m.expenseZec)),
-          h('td', { class: 'num' }, fmtUsd(m.expenseUsd)),
-          h('td', { class: 'num muted' }, fmtZec(m.feesZec)),
-        ))),
+      d.source === 'sample'
+        ? h('p', { class: 'banner' }, h('strong', {}, t('sample.banner')), ' ', t('sample.bannerText'))
+        : h('span', { hidden: true }),
+      reportEl,
+    ];
+    // Toolbar (filter + CSV) is built once and inserted by paintReport, so date inputs keep focus.
+    toolbarEl = h('div', { class: 'toolbar' },
+      h('fieldset', { class: 'period' },
+        h('legend', {}, t('filter.legend')),
+        h('div', { class: 'period-fields' },
+          h('div', {}, h('label', { for: 'f-from' }, t('filter.from')), from),
+          h('div', {}, h('label', { for: 'f-to' }, t('filter.to')), to),
+          h('button', {
+            type: 'button', class: 'text',
+            onclick: () => { from.value = to.value = ''; onFilter(); },
+          }, t('filter.reset')),
+        ),
       ),
-    ),
-  );
-}
-
-function loadOverrides(): Record<string, Category> {
-  try {
-    return JSON.parse(localStorage.getItem(OVERRIDES_KEY) ?? '{}');
-  } catch {
-    return {};
+      h('div', { class: 'csv' },
+        h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button')),
+        h('p', { class: 'hint' }, t('csv.warn')),
+      ),
+    );
+    paintReport();
+    return out;
   }
+
+  let toolbarEl: HTMLElement | null = null;
+
+  /** Report for the selected period. Balance column keeps the true running balance. */
+  function periodReport(d: Data): PricedReport {
+    const full = buildReport(d.txs, d.prices, d.overrides);
+    if (!filter.from && !filter.to) return full;
+    const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
+    const txs = d.txs.filter((x) => x.timestamp != null && inRange(utcDate(x.timestamp)));
+    const sub = buildReport(txs, d.prices, d.overrides);
+    const keep = new Set(txs.map((x) => x.txid));
+    return { rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
+  }
+
+  function paintReport(focusTxid?: string) {
+    if (!data || !reportEl || !toolbarEl) return;
+    const d = data;
+    const report = periodReport(d);
+    const nIncomplete = report.rows.filter(isIncomplete).length;
+
+    if (!d.txs.length) {
+      reportEl.replaceChildren(emptyState());
+      return;
+    }
+    reportEl.replaceChildren(
+      h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
+      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
+      tiles(report),
+      toolbarEl,
+      h('h2', {}, t('journal.title')),
+      report.rows.length
+        ? ledgerTable(report)
+        : h('div', { class: 'card empty' }, h('p', {}, t('empty.period'))),
+      months(report) ?? h('span', { hidden: true }),
+    );
+    if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
+  }
+
+  function emptyState() {
+    return h('section', { class: 'card empty', 'aria-labelledby': 'results-title' },
+      h('h2', { id: 'results-title', tabindex: '-1' }, t('empty.title')),
+      h('p', {}, t('empty.why')),
+      h('div', { class: 'form-actions start' },
+        h('button', { type: 'button', class: 'secondary', onclick: editBirthday }, t('empty.action'))),
+    );
+  }
+
+  function exportCsv(d: Data) {
+    const report = periodReport(d);
+    const day = new Date().toISOString().slice(0, 10);
+    const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv' : `zcash-ledger-${day}.csv`;
+    // toCsv already starts with a BOM, so Excel opens UTF-8 memos (Cyrillic, Kazakh) correctly.
+    download(name, toCsv(report, d.network), 'text/csv;charset=utf-8');
+    say(t('csv.done', { file: name }));
+  }
+
+  function tiles(r: PricedReport) {
+    const x = r.totals;
+    const tile = (label: Key, zec: number, usd: number, kzt: number, cls: string, sign = '') =>
+      h('div', { class: `tile ${cls}` },
+        h('span', { class: 'label' }, t(label)),
+        h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
+        h('span', { class: 'fiat kzt' }, fmtKzt(kzt)),
+        h('span', { class: 'fiat' }, fmtUsd(usd)),
+      );
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    const missing = Math.max(x.missingPrices, x.missingKztPrices);
+    return h('div', { class: 'tiles' },
+      tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
+      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
+      tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
+      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
+      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
+      x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
+    );
+  }
+
+  function ledgerTable(r: PricedReport) {
+    const cols: [Key, string][] = [
+      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
+      ['col.memo', ''], ['col.txid', ''],
+    ];
+    const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k))));
+    const body = h('tbody', {});
+    // Newest first on screen; CSV keeps the ledger order (oldest first) and the running balance column.
+    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row));
+
+    const x = r.totals;
+    const foot = h('tr', {},
+      h('th', { scope: 'row', colspan: '2' }, t('total.row')),
+      h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
+      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeKzt - x.expenseKzt) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
+      h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
+      h('td', { colspan: '2' }),
+    );
+    return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': t('journal.title') },
+      h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
+  }
+
+  function ledgerRow(row: PricedRow) {
+    const feeUnknown = !row.feeKnown && row.category !== 'income';
+    const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
+      ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
+        h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
+    );
+    select.addEventListener('change', () => {
+      if (!data) return;
+      data.overrides[row.txid] = select.value as Category;
+      paintReport(row.txid);
+    });
+
+    const poolName = POOL_NAME[row.pool];
+    const short = row.txid.length > 12 ? `${row.txid.slice(0, 4)}…${row.txid.slice(-4)}` : row.txid;
+    const copy = h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': `${t('row.copy')} ${short}`, title: t('row.copy'),
+      onclick: () => {
+        void navigator.clipboard?.writeText(row.txid).then(() => say(t('row.copied')), () => { /* clipboard blocked */ });
+      },
+    }, icon('copy'));
+
+    return h('tr', { class: `cat-${row.category} st-${row.status}${isIncomplete(row) ? ' incomplete' : ''}` },
+      h('td', { class: 'nowrap' }, row.date ? fmtDate(row.date) : h('span', { class: 'badge' }, t('row.pending'))),
+      h('td', {}, h('div', { class: 'type-cell' }, select,
+        h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
+      h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
+      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd)),
+      h('td', { class: 'num mono muted' },
+        feeUnknown ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeZec ? fmtZec(row.feeZec) : '—'),
+      h('td', { class: 'memo' }, memoCell(row.memo),
+        row.complete === false ? h('span', { class: 'badge warn' }, t('row.incomplete')) : null),
+      h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
+    );
+  }
+
+  function memoCell(memo: string): Node {
+    if (!memo) return h('span', { class: 'muted' }, t('row.noMemo'));
+    if (memo.length <= 60) return document.createTextNode(memo);
+    const short = `${memo.slice(0, 60)}…`;
+    const btn = h('button', { type: 'button', class: 'text memo-toggle', 'aria-expanded': 'false' }, short);
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = open ? memo : short;
+    });
+    return btn;
+  }
+
+  function months(r: PricedReport) {
+    if (!r.byMonth.length) return null;
+    const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
+    return h('section', { class: 'months', 'aria-labelledby': 'months-title' },
+      h('h2', { id: 'months-title' }, t('months.title')),
+      h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
+        h('table', {},
+          h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c))))),
+          h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
+            h('th', { scope: 'row' }, fmtMonth(m.month)),
+            h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
+            h('td', { class: 'num' }, fiatCell(m.incomeKzt, m.incomeUsd)),
+            h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
+            h('td', { class: 'num' }, fiatCell(m.expenseKzt, m.expenseUsd)),
+            h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
+          ))),
+        ),
+      ),
+    );
+  }
+
+  setLang(getLang());
+  render();
 }
 
-function saveOverrides(o: Record<string, Category>) {
-  try {
-    localStorage.setItem(OVERRIDES_KEY, JSON.stringify(o));
-  } catch { /* ignore */ }
+/** A row the accountant should double-check: the scanner could not read the full tx, or the fee is unknown. */
+function isIncomplete(row: PricedRow): boolean {
+  return row.complete === false || (!row.feeKnown && row.category !== 'income');
+}
+
+/** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
+function fiatCell(kzt: number | null, usd: number | null): HTMLElement {
+  if (kzt == null && usd == null) return h('span', {}, '—');
+  return h('span', { class: 'fiat-pair' },
+    h('span', {}, kzt != null ? fmtKzt(kzt) : '—'),
+    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
+}
+
+/**
+ * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
+ * of that day from the bundled price snapshot (same origin, so it works without internet access
+ * to third parties). Falls back to a round illustrative rate if the snapshot cannot be read.
+ */
+async function samplePrices(): Promise<DailyPrices> {
+  const usd: PriceTable = { ...SAMPLE_PRICES };
+  let real: DailyPrices = {};
+  try { real = await fetchDailyPrices(0, 0); } catch { /* fallback below */ }
+  const kzt: PriceTable = {};
+  for (const [day, price] of Object.entries(usd)) {
+    const rUsd = real[day];
+    const rKzt = real[KZT]?.[day];
+    const usdKzt = rUsd && rKzt ? rKzt / rUsd : 500;
+    kzt[day] = Math.round(price * usdKzt * 10_000) / 10_000;
+  }
+  return Object.assign(usd, { [KZT]: kzt });
 }
