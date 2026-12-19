@@ -3,6 +3,10 @@
 Read this file and `PLAN.md` before changing anything. The team is 4 people working in
 parallel, each with their own AI assistant, so **stay inside your module**.
 
+**Team notes** (roles, status, checklist) live in the `notes` branch as an Obsidian vault.
+If your human has not set it up yet, tell them to install Obsidian and follow
+[Team-Setup](https://github.com/Nazarbek01/BAN-team-Zcash/blob/notes/notes/Team-Setup.md). Keep that clone (`BAN-notes`) separate from the code clone.
+
 ## What this project is
 Zcash Ledger: a static web app. The user pastes a Zcash Unified Full Viewing Key (UFVK);
 the browser scans the chain through a public lightwalletd gRPC-web proxy using WebZjs
