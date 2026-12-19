@@ -96,11 +96,13 @@ export function checkBirthday(raw: string, network: Network, now = Date.now() / 
 
 // ---------- scan errors ----------
 
-export type FailKind = 'network' | 'wasm' | 'isolation' | 'key' | 'import' | 'generic';
+export type FailKind = 'network' | 'wasm' | 'isolation' | 'key' | 'birthday' | 'import' | 'generic';
 
 export function classifyError(message: string): FailKind {
   const m = message.toLowerCase();
   if (m.includes('cross-origin isolated') || m.includes('sharedarraybuffer')) return 'isolation';
+  // Checked first: the chain can answer "birthday above the tip" through gRPC, which is not a network fault.
+  if (/birthday height .*above|above the current chain|birthday.*(too high|in the future)/.test(m)) return 'birthday';
   if (m.includes('wasm is not installed') || m.includes('public/webzjs')) return 'wasm';
   if (/failed to fetch|networkerror|network error|load failed|timeout|timed out|unavailable|grpc|status code 5\d\d|\b50[234]\b/.test(m)) return 'network';
   if (/ufvk|viewing key|invalid key|bech32|network mismatch|wrong network|hrp/.test(m)) return 'key';

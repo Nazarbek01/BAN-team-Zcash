@@ -1,16 +1,19 @@
 import { getScanner } from '../chain';
 import { ImportScanner, TransactionError } from '../chain/import';
 import { SAMPLE_PRICES } from '../chain/mock';
-import { toCsv } from '../ledger/csv';
-import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
+import { ledgerSheet, toCsv } from '../ledger/csv';
+import { toXlsx } from '../ledger/xlsx';
+import { CURRENCIES, FIAT, fetchDailyPrices, fetchFxRates, USD_FX, withFx, type DailyPrices } from '../ledger/prices';
+import { getCurrency, setCurrency } from './currency';
 import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
 import type { Grouping } from '../ledger/tax';
 import type {
-  Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
+  Category, Currency, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
-import { download, h, icon } from './dom';
+import { download, downloadFx, h, icon, reducedMotion } from './dom';
+import { currencyMenu } from './currency-menu';
 import {
-  fmtDate, fmtInt, fmtKzt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
+  fmtDate, fmtFiat, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
 import { taxStatement } from './tax';
@@ -160,12 +163,18 @@ export function mountApp(root: HTMLElement) {
     syncForget();
     updateEstimate();
   });
-  keyInput.addEventListener('blur', () => { if (keyPresent()) validateKey(); });
+  // Moving straight to "Scan" validates on submit: an error shown on blur would push the button
+  // down under the pointer and swallow the click.
+  const toScan = (e: FocusEvent) => !!scanBtn && e.relatedTarget === scanBtn;
+  keyInput.addEventListener('blur', (e) => { if (keyPresent() && !toScan(e)) validateKey(); });
   bdInput.addEventListener('input', () => {
     if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
     updateEstimate();
   });
-  bdInput.addEventListener('blur', () => { if (bdInput.value.trim()) validateBirthday(keyNetwork()); });
+  // No key yet: check against testnet, whose heights are higher, so a testnet birthday is not called "future".
+  bdInput.addEventListener('blur', (e) => {
+    if (bdInput.value.trim() && !toScan(e)) validateBirthday(keyPresent() ? keyNetwork() : 'test');
+  });
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];
     fileInput.value = '';
@@ -218,7 +227,7 @@ export function mountApp(root: HTMLElement) {
     progressEl?.scrollIntoView({ block: 'nearest' });
     const onProgress = (p: ScanProgress) => {
       if (id !== runId || !busy) return;
-      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: p.message };
+      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: progressText(p, source) };
       paintProgress();
     };
 
@@ -235,7 +244,8 @@ export function mountApp(root: HTMLElement) {
       } else {
         if (txs.some(x => x.timestamp != null)) {
           onProgress({ stage: 'reading', message: t('progress.prices') });
-          prices = await fetchDailyPrices();
+          const [usdKzt, fx] = await Promise.all([fetchDailyPrices(), fetchFxRates()]);
+          prices = withFx(usdKzt, fx);
         }
       }
       if (id !== runId) return;
@@ -335,7 +345,6 @@ export function mountApp(root: HTMLElement) {
         COMMIT ? ` · ${t('foot.commit', { sha: COMMIT.slice(0, 7) })}` : '',
         ' · ', t('foot.local'),
       ),
-      getLang() === 'kk' ? h('p', {}, t('kk.draft')) : null,
     );
   }
 
@@ -348,13 +357,13 @@ export function mountApp(root: HTMLElement) {
 
     const eye = h('button', {
       type: 'button', class: 'eye', 'aria-controls': 'ufvk', 'aria-pressed': String(keyVisible),
-      'aria-label': t(keyVisible ? 'key.hideAria' : 'key.showAria'),
+      // One stable name plus aria-pressed: screen readers say "Show the key, pressed" once, not twice.
+      'aria-label': t('key.showAria'),
       onclick: () => {
         keyVisible = !keyVisible;
         applyKeyMask();
         eye.replaceChildren(icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
         eye.setAttribute('aria-pressed', String(keyVisible));
-        eye.setAttribute('aria-label', t(keyVisible ? 'key.hideAria' : 'key.showAria'));
       },
     }, icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
     applyKeyMask();
@@ -484,7 +493,10 @@ export function mountApp(root: HTMLElement) {
       f.keyErased ? h('p', { class: 'hint' }, t('fail.keyErased')) : null,
       f.detail ? h('details', { class: 'more' }, h('summary', {}, t('fail.details')), h('pre', { class: 'mono' }, f.detail)) : null,
       h('div', { class: 'form-actions' },
-        h('button', {
+        f.kind === 'birthday' ? h('button', {
+          type: 'button', class: 'secondary', onclick: () => { bdInput.focus(); bdInput.select(); },
+        }, t('empty.action')) : null,
+        f.kind === 'birthday' ? null : h('button', {
           type: 'button', class: 'secondary',
           onclick: () => {
             if (lastSource === 'webzjs') submit();
@@ -502,11 +514,79 @@ export function mountApp(root: HTMLElement) {
         : t('res.source.webzjs', { net: t(d.network === 'main' ? 'net.main' : 'net.test') });
     forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
 
-    const from = h('input', { id: 'f-from', type: 'date', value: filter.from });
-    const to = h('input', { id: 'f-to', type: 'date', value: filter.to });
-    const onFilter = () => { filter.from = from.value; filter.to = to.value; paintReport(); };
-    from.addEventListener('change', onFilter);
-    to.addEventListener('change', onFilter);
+    // Dates can only fall between the first transaction (or Zcash launch) and today.
+    const dates = d.txs.filter((x) => x.timestamp != null).map((x) => utcDate(x.timestamp as number)).sort();
+    const today = new Date().toISOString().slice(0, 10);
+    const minDate = dates[0] ?? ZCASH_LAUNCH;
+    const maxDate = dates.length && dates[dates.length - 1] > today ? dates[dates.length - 1] : today;
+    const from = h('input', { id: 'f-from', type: 'date', value: filter.from, min: minDate, max: maxDate, 'aria-label': t('filter.from') });
+    const to = h('input', { id: 'f-to', type: 'date', value: filter.to, min: minDate, max: maxDate, 'aria-label': t('filter.to') });
+    const clamp = (v: string) => (!v ? '' : v < minDate ? minDate : v > maxDate ? maxDate : v);
+    const syncBounds = () => {
+      from.max = to.value || maxDate;
+      to.min = from.value || minDate;
+    };
+    // Quick presets, counted back from the last day we can show (today or the last transaction).
+    const end = maxDate;
+    const [ey, em] = end.split('-').map(Number);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const qStart = Math.floor((em - 1) / 3) * 3 + 1;
+    const presets: [Key, string, string][] = [
+      ['preset.month', `${ey}-${pad(em)}-01`, end],
+      ['preset.quarter', `${ey}-${pad(qStart)}-01`, end],
+      ['preset.year', `${ey}-01-01`, end],
+      ['preset.all', '', ''],
+    ];
+    const chip = h('span', { class: 'range-chip', 'aria-live': 'polite' });
+    const presetBtns = presets.map(([key, a, b]) => {
+      const btn = h('button', { type: 'button', class: 'preset', 'aria-pressed': 'false' }, t(key));
+      btn.addEventListener('click', () => {
+        from.value = a && a < minDate ? minDate : a;
+        to.value = b;
+        onFilter();
+      });
+      return btn;
+    });
+    const markPreset = () => {
+      // Only the first matching preset lights up (quarter and year can clamp to the same range).
+      const hit = presets.findIndex(([, a, b]) => from.value === (a && a < minDate ? minDate : a) && to.value === b);
+      presetBtns.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === hit)));
+      chip.textContent = from.value || to.value
+        ? `${from.value ? fmtDate(from.value) : '…'} – ${to.value ? fmtDate(to.value) : '…'}`
+        : '';
+      chip.hidden = !chip.textContent;
+      if (!chip.hidden && !reducedMotion()) chip.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    };
+    const onFilter = () => {
+      filter.from = from.value; filter.to = to.value; syncBounds(); markPreset(); paintReport();
+    };
+    // While someone types a year, the browser reports half-typed dates (0002-10-03, 20261-…).
+    // Apply only dates already in range; fix anything else when the field loses focus.
+    const commit = (input: HTMLInputElement, other: HTMLInputElement, isFrom: boolean, typing: boolean) => {
+      const v = input.value;
+      if (typing && v && clamp(v) !== v) return;
+      input.value = clamp(v);
+      if (input.value && other.value && (isFrom ? input.value > other.value : input.value < other.value)) other.value = input.value;
+      if (from.value !== filter.from || to.value !== filter.to) onFilter();
+    };
+    from.addEventListener('change', () => commit(from, to, true, document.activeElement === from));
+    to.addEventListener('change', () => commit(to, from, false, document.activeElement === to));
+    from.addEventListener('blur', () => commit(from, to, true, false));
+    to.addEventListener('blur', () => commit(to, from, false, false));
+    syncBounds();
+    markPreset();
+
+    // Reset: the two dates fly into the button and turn into a bin for a moment.
+    const resetBtn = h('button', { type: 'button', class: 'text reset' },
+      h('span', { class: 'reset-label' }, t('filter.reset')), icon('trash'));
+    resetBtn.addEventListener('click', () => {
+      const values = [from, to].filter((i) => i.value);
+      const animate = values.length > 0 && !reducedMotion();
+      if (animate) flyIntoBin(values, resetBtn);
+      from.value = to.value = '';
+      // Repaint after the dates land, so the table does not jump while they fly.
+      if (animate) setTimeout(onFilter, 860); else onFilter();
+    });
 
     reportEl = h('div', { class: 'report' });
     const out: HTMLElement[] = [
@@ -526,19 +606,23 @@ export function mountApp(root: HTMLElement) {
     ];
     // Toolbar (filter + CSV) is built once and inserted by paintReport, so date inputs keep focus.
     toolbarEl = h('div', { class: 'toolbar' },
-      h('fieldset', { class: 'period' },
-        h('legend', {}, t('filter.legend')),
-        h('div', { class: 'period-fields' },
-          h('div', {}, h('label', { for: 'f-from' }, t('filter.from')), from),
-          h('div', {}, h('label', { for: 'f-to' }, t('filter.to')), to),
-          h('button', {
-            type: 'button', class: 'text',
-            onclick: () => { from.value = to.value = ''; onFilter(); },
-          }, t('filter.reset')),
+      h('div', { class: 'tool period', role: 'group', 'aria-labelledby': 'f-period' },
+        h('span', { class: 'tool-label', id: 'f-period' }, t('filter.legend'), chip),
+        h('div', { class: 'tool-row' },
+          from,
+          h('span', { class: 'dash', 'aria-hidden': 'true' }, '–'),
+          to,
+          resetBtn,
         ),
+        h('div', { class: 'presets', role: 'group', 'aria-label': t('preset.label') }, ...presetBtns),
       ),
-      h('div', { class: 'csv' },
-        h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button')),
+      currencyPicker(),
+      h('div', { class: 'tool export', role: 'group', 'aria-labelledby': 'f-export' },
+        h('span', { class: 'tool-label', id: 'f-export' }, t('export.label')),
+        h('div', { class: 'tool-row' },
+          downloadFx(h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button'))),
+          downloadFx(h('button', { type: 'button', class: 'primary', onclick: () => exportXlsx(d) }, t('xlsx.button'))),
+        ),
         h('p', { class: 'hint' }, t('csv.warn')),
       ),
     );
@@ -548,15 +632,29 @@ export function mountApp(root: HTMLElement) {
 
   let toolbarEl: HTMLElement | null = null;
 
+  function currencyPicker() {
+    const options = CURRENCIES.map((code) => ({ code, symbol: currencySymbol(code), name: currencyTitle(code) }));
+    const menu = currencyMenu('f-currency', 'f-currency-label', options, getCurrency(), (code) => {
+      setCurrency(code);
+      paintReport();
+      countUp(reportEl);
+    });
+    return h('div', { class: 'tool currency' },
+      h('span', { class: 'tool-label', id: 'f-currency-label' }, t('cur.label')),
+      h('div', { class: 'tool-row' }, menu),
+      h('p', { class: 'hint' }, t('cur.hint')));
+  }
+
   /** Report for the selected period. Balance column keeps the true running balance. */
   function periodReport(d: Data): PricedReport {
-    const full = buildReport(d.txs, d.prices, d.overrides);
+    const currency = getCurrency();
+    const full = buildReport(d.txs, d.prices, d.overrides, currency);
     if (!filter.from && !filter.to) return full;
     const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
     const txs = d.txs.filter((x) => x.timestamp != null && inRange(utcDate(x.timestamp)));
-    const sub = buildReport(txs, d.prices, d.overrides);
+    const sub = buildReport(txs, d.prices, d.overrides, currency);
     const keep = new Set(txs.map((x) => x.txid));
-    return { rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
+    return { currency, rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
   }
 
   function paintReport(focusTxid?: string) {
@@ -565,20 +663,33 @@ export function mountApp(root: HTMLElement) {
     const report = periodReport(d);
     const nIncomplete = report.rows.filter(r => !r.complete).length;
     const unknownFees = report.rows.filter(r => r.missingFee).length;
+    // A late birthday misses early income, so the balance dips below zero somewhere: say so.
+    const negative = report.rows.some((r) => r.balanceZec < 0);
     const reversed = filter.from && filter.to && filter.from > filter.to;
-    toolbarEl.querySelector('button.primary')!.toggleAttribute('disabled', !report.rows.length);
+    toolbarEl.querySelectorAll('button.primary').forEach((b) => b.toggleAttribute('disabled', !report.rows.length));
 
     if (!d.txs.length) {
       reportEl.replaceChildren(emptyState());
       return;
     }
-    reportEl.replaceChildren(
+    // No jumps: keep the toolbar where the eye is and let the height change glide.
+    const el = reportEl;
+    const anchor = toolbarEl.isConnected ? toolbarEl.getBoundingClientRect().top : null;
+    const oldHeight = el.offsetHeight;
+    el.style.minHeight = `${oldHeight}px`;
+    // Re-inserting the toolbar drops focus to <body>: remember what had it and give it back.
+    const focused = document.activeElement instanceof HTMLElement && toolbarEl.contains(document.activeElement)
+      ? document.activeElement : null;
+    el.replaceChildren(
       h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
       nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
       unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
+      d.source === 'webzjs' && d.network === 'test' ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('warn.testnet'))) : h('span', { hidden: true }),
+      negative && d.source === 'webzjs' ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, t('warn.negative'), ' ',
+        h('button', { type: 'button', class: 'text', onclick: editBirthday }, t('empty.action')))) : h('span', { hidden: true }),
       tiles(report),
       toolbarEl,
-      report.rows.length ? taxStatement(report.rows, grouping, d.source === 'sample', value => {
+      report.rows.length ? taxStatement(report.rows, report.currency, grouping, d.source === 'sample', value => {
         grouping = value;
         paintReport();
         reportEl?.querySelector<HTMLButtonElement>('.tax-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -589,6 +700,12 @@ export function mountApp(root: HTMLElement) {
         : h('div', { class: 'card empty', role: 'status' }, h('p', {}, t(reversed ? 'err.period' : 'empty.period'))),
       months(report) ?? h('span', { hidden: true }),
     );
+    if (anchor != null) {
+      const shift = toolbarEl.getBoundingClientRect().top - anchor;
+      if (shift) window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
+    }
+    settleHeight(el, oldHeight);
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
   }
 
@@ -609,27 +726,45 @@ export function mountApp(root: HTMLElement) {
     say(t('csv.done', { file: name }));
   }
 
+  function exportXlsx(d: Data) {
+    const report = periodReport(d);
+    const day = new Date().toISOString().slice(0, 10);
+    const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.xlsx' : `zcash-ledger-${day}.xlsx`;
+    const headers = {
+      date: t('xl.date'), type: t('xl.type'), amount_zec: t('xl.amountZec'), fee_zec: t('xl.feeZec'),
+      price_usd: t('xl.priceUsd'), amount_usd: t('xl.amountUsd'), price_fiat: t('xl.priceFiat'),
+      amount_fiat: t('xl.amountFiat'), balance_zec: t('xl.balanceZec'), fee_usd: t('xl.feeUsd'), fee_fiat: t('xl.feeFiat'), memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
+      pool: t('xl.pool'), status: t('xl.status'), complete: t('xl.complete'), price_provisional: t('xl.provisional'),
+    };
+    const values = {
+      income: t('income'), expense: t('expense'), transfer: t('transfer'), fee: t('fee'),
+      confirmed: t('xl.confirmed'), pending: t('xl.pending'), yes: t('xl.yes'), no: t('xl.no'), total: t('xl.total'),
+      ...Object.fromEntries(Object.entries(POOL_NAME).map(([k, v]) => [k, v.includes('.') ? t(v as Key) : v])),
+    };
+    download(name, toXlsx(ledgerSheet(report, { sheet: t('xl.sheet'), headers, values })),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    say(t('xlsx.done', { file: name }));
+  }
+
   function tiles(r: PricedReport) {
     const x = r.totals;
-    const tile = (label: Key, zec: number, usd: number, kzt: number, cls: string, sign = '') =>
+    const tile = (label: Key, zec: number, usd: number, local: number, cls: string, sign = '') =>
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        // International readers (English) see USD first, Kazakh and Russian readers KZT first.
-        ...(usdFirst()
-          ? [h('span', { class: 'fiat kzt' }, fmtUsd(usd)), h('span', { class: 'fiat' }, fmtKzt(kzt))]
-          : [h('span', { class: 'fiat kzt' }, fmtKzt(kzt)), h('span', { class: 'fiat' }, fmtUsd(usd))]),
+        h('span', { class: 'fiat local', 'data-v': String(local), 'data-cur': r.currency }, fmtFiat(local, r.currency)),
+        r.currency === 'USD' ? null : h('span', { class: 'fiat' }, fmtUsd(usd)),
       );
     const cents = (n: number) => Math.round(n * 100) / 100;
     const missing = r.rows.filter(row =>
-      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceKzt == null)).length;
+      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceFiat == null)).length;
     const provisional = r.rows.filter(row => row.provisionalPrice && (row.amountZec || row.feeZec)).length;
     return h('div', { class: 'tiles' },
-      tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
-      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
-      tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
-      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
-      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
+      tile('income', x.incomeZec, x.incomeUsd, x.incomeFiat, 'in', x.incomeZec ? '+' : ''),
+      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseFiat, 'out', x.expenseZec ? '−' : ''),
+      tile('fees', x.feesZec, x.feesUsd, x.feesFiat, 'fee', x.feesZec ? '−' : ''),
+      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeFiat - x.expenseFiat - x.feesFiat), 'net'),
+      missing ? h('p', { class: 'hint span' }, t(r.currency === 'USD' ? 'totals.missingUsd' : 'totals.missing', { n: plural('tx', missing), cur: r.currency })) : null,
       provisional ? h('p', { class: 'hint span' }, t('price.provisionalNote', { n: plural('tx', provisional) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
@@ -638,26 +773,28 @@ export function mountApp(root: HTMLElement) {
   function ledgerTable(r: PricedReport) {
     const cols: [Key, string][] = [
       ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
-      ['col.memo', ''], ['col.txid', ''],
+      ['col.balance', 'num'], ['col.memo', ''], ['col.txid', ''],
     ];
-    const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k))));
+    const cur = fiatLabel(r.currency);
+    const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k, { cur }))));
     const body = h('tbody', {});
     // Newest first on screen; CSV keeps the ledger order (oldest first) and the running balance column.
-    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row));
+    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row, r.currency));
 
     const x = r.totals;
     const foot = h('tr', {},
       h('th', { scope: 'row', colspan: '2' }, t('total.row')),
       h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
-      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeKzt - x.expenseKzt) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
+      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeFiat - x.expenseFiat) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100, r.currency)),
       h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
+      h('td', { class: 'num mono' }, fmtZec(x.netZec)),
       h('td', { colspan: '2' }),
     );
     return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': t('journal.title') },
       h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
   }
 
-  function ledgerRow(row: PricedRow) {
+  function ledgerRow(row: PricedRow, currency: Currency) {
     const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
       ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
         h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
@@ -686,15 +823,18 @@ export function mountApp(root: HTMLElement) {
         !row.complete ? h('div', {}, h('span', { class: 'badge warn' }, t('row.partial'))) : null),
       h('td', {}, h('div', { class: 'type-cell' }, select,
         h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
-      h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
-      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd),
+      h('td', { class: 'num mono amount' }, row.category === 'transfer' && row.amountZec === 0
+        ? h('span', { class: 'muted', title: t('row.internalHint') }, t('row.internalAmount')) : fmtZec(row.amountZec, true)),
+      h('td', { class: 'num' }, fiatCell(row.amountFiat, row.amountUsd, currency),
         row.provisionalPrice ? h('div', {}, h('span', { class: 'badge warn' }, t('price.provisional'))) : null,
-        row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
-          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate'))) : null),
+        row.date && row.priceFiat == null && (row.amountZec || row.feeZec)
+          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate', { cur: currency }))) : null),
       h('td', { class: 'num mono muted' },
         row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
+      h('td', { class: 'num mono balance' }, fmtZec(row.balanceZec)),
       h('td', { class: 'memo' }, memoCell(row.memo)),
-      h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
+      h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy),
+        row.height != null ? h('div', { class: 'height' }, t('row.height', { n: String(row.height) })) : null),
     );
   }
 
@@ -712,19 +852,35 @@ export function mountApp(root: HTMLElement) {
   }
 
   function months(r: PricedReport) {
-    if (!r.byMonth.length) return null;
+    // Undated rows (usually pending) get their own line, so months add up to the totals above.
+    const undated = r.rows.filter((row) => !row.date);
+    const rows: { month: string; incomeZec: number; expenseZec: number; feesZec: number; incomeFiat: number; incomeUsd: number;
+      expenseFiat: number; expenseUsd: number; missingPrices: number; missingFiatPrices: number }[] = [...r.byMonth];
+    if (undated.length) {
+      const sum = (pick: (row: PricedRow) => number) => undated.reduce((n, row) => n + pick(row), 0);
+      rows.push({
+        month: '', incomeZec: sum((x) => (x.category === 'income' ? x.amountZec : 0)),
+        expenseZec: sum((x) => (x.category === 'expense' ? -x.amountZec : 0)), feesZec: sum((x) => x.feeZec),
+        incomeFiat: 0, incomeUsd: 0, expenseFiat: 0, expenseUsd: 0, missingPrices: undated.length, missingFiatPrices: undated.length,
+      });
+    }
+    if (!rows.length) return null;
+    // "—" instead of 0,00 when the month has rows but none of them has a rate.
+    const known = (v: number, missing: number) => (missing > 0 && v === 0 ? null : v);
     const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
-    return h('section', { class: 'months', 'aria-labelledby': 'months-title' },
+    const cur = fiatLabel(r.currency);
+    // Only the scrollable table is a named region; a second landmark with the same name confuses screen readers.
+    return h('section', { class: 'months' },
       h('h2', { id: 'months-title' }, t('months.title')),
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
         h('table', {},
-          h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c))))),
-          h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
-            h('th', { scope: 'row' }, fmtMonth(m.month)),
+          h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c, { cur }))))),
+          h('tbody', {}, ...rows.map((m) => h('tr', {},
+            h('th', { scope: 'row' }, m.month ? fmtMonth(m.month) : t('months.undated')),
             h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
-            h('td', { class: 'num' }, fiatCell(m.incomeKzt, m.incomeUsd)),
+            h('td', { class: 'num' }, fiatCell(known(m.incomeFiat, m.missingFiatPrices), known(m.incomeUsd, m.missingPrices), r.currency)),
             h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
-            h('td', { class: 'num' }, fiatCell(m.expenseKzt, m.expenseUsd)),
+            h('td', { class: 'num' }, fiatCell(known(m.expenseFiat, m.missingFiatPrices), known(m.expenseUsd, m.missingPrices), r.currency)),
             h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
           ))),
         ),
@@ -736,18 +892,41 @@ export function mountApp(root: HTMLElement) {
   render();
 }
 
-/** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
-function fiatCell(kzt: number | null, usd: number | null): HTMLElement {
-  if (kzt == null && usd == null) return h('span', {}, '—');
-  const k = kzt != null ? fmtKzt(kzt) : '—';
-  const u = usd != null ? fmtUsd(usd) : '—';
+/** Chosen currency on top, USD under it (unless USD was chosen). "—" when there is no price for that day. */
+function fiatCell(local: number | null, usd: number | null, currency: Currency): HTMLElement {
+  if (currency === 'USD') return h('span', {}, usd != null ? fmtUsd(usd) : '—');
+  if (local == null && usd == null) return h('span', {}, '—');
   return h('span', { class: 'fiat-pair' },
-    h('span', {}, usdFirst() ? u : k),
-    h('span', { class: 'muted' }, usdFirst() ? k : u));
+    h('span', {}, local != null ? fmtFiat(local, currency) : '—'),
+    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
 }
 
-/** English is the international version: USD leads, KZT second. */
-function usdFirst(): boolean { return getLang() === 'en'; }
+/** Column header part: "EUR / USD", or just "USD". */
+function fiatLabel(currency: Currency): string {
+  return currency === 'USD' ? 'USD' : `${currency} / USD`;
+}
+
+/** "EUR · Euro" in the page language, falling back to the bare code. */
+/** "Euro" / "Евро" in the page language, falling back to the bare code. */
+function currencyTitle(code: Currency): string {
+  try {
+    const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
+    return name && name !== code ? name[0].toUpperCase() + name.slice(1) : code;
+  } catch {
+    return code;
+  }
+}
+
+/** "$", "€", "₸", "R$"… (narrow symbol, so it fits a small badge). */
+function currencySymbol(code: Currency): string {
+  try {
+    const part = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0).find((p) => p.type === 'currency');
+    return part?.value ?? code;
+  } catch {
+    return code;
+  }
+}
 
 /**
  * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
@@ -757,13 +936,102 @@ function usdFirst(): boolean { return getLang() === 'en'; }
 async function samplePrices(): Promise<DailyPrices> {
   const usd: PriceTable = { ...SAMPLE_PRICES };
   let real: DailyPrices = {};
-  try { real = await fetchDailyPrices(0, 0); } catch { /* fallback below */ }
+  try {
+    const [usdKzt, fx] = await Promise.all([fetchDailyPrices(0, 0), fetchFxRates()]);
+    real = withFx(usdKzt, fx);
+  } catch { /* fallback below */ }
   const kzt: PriceTable = {};
   for (const [day, price] of Object.entries(usd)) {
     const rUsd = real[day];
-    const rKzt = real[KZT]?.[day];
+    const rKzt = real[FIAT]?.KZT?.[day];
     const usdKzt = rUsd && rKzt ? rKzt / rUsd : 500;
     kzt[day] = Math.round(price * usdKzt * 10_000) / 10_000;
   }
-  return Object.assign(usd, { [KZT]: kzt });
+  // Other currencies: the real USD/X rate of that day applied to the illustrative ZEC/USD.
+  return withFx(Object.assign(usd, { [FIAT]: { USD: { ...SAMPLE_PRICES }, KZT: kzt } }), real[USD_FX] ?? {});
+}
+
+/** Short animation for "Reset period": each date shrinks into a dot that lands on the button, which shows a bin. */
+const ZCASH_LAUNCH = '2016-10-28';
+
+function flyIntoBin(inputs: HTMLInputElement[], button: HTMLElement) {
+  const target = button.getBoundingClientRect();
+  const tx = target.left + target.width / 2;
+  const ty = target.top + target.height / 2;
+  for (const input of inputs) {
+    const box = input.getBoundingClientRect();
+    const ghost = h('span', { class: 'date-ghost', 'aria-hidden': 'true' }, fmtDate(input.value));
+    ghost.style.left = `${box.left + 12}px`;
+    ghost.style.top = `${box.top + box.height / 2}px`;
+    document.body.append(ghost);
+    const g = ghost.getBoundingClientRect();
+    const dx = tx - (g.left + g.width / 2);
+    const dy = ty - (g.top + g.height / 2);
+    // A soft arc: lift a little, glide over, shrink into a dot at the button.
+    ghost.animate([
+      { transform: 'translate(0, -50%) scale(1)', opacity: 0, borderRadius: '8px', offset: 0 },
+      { transform: 'translate(0, calc(-50% - 6px)) scale(1.04)', opacity: 1, offset: 0.12 },
+      { transform: `translate(${dx * 0.45}px, calc(-50% + ${dy * 0.45 - 22}px)) scale(0.72)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx * 0.85}px, calc(-50% + ${dy * 0.85 - 8}px)) scale(0.3)`, opacity: 0.9, borderRadius: '50%', offset: 0.82 },
+      { transform: `translate(${dx}px, calc(-50% + ${dy}px)) scale(0.08)`, opacity: 0, borderRadius: '50%', offset: 1 },
+    ], { duration: 820, easing: 'cubic-bezier(.33,0,.2,1)', fill: 'forwards' }).finished.finally(() => ghost.remove());
+  }
+  button.classList.remove('binning');
+  void button.offsetWidth; // restart the animation if clicked twice
+  button.classList.add('binning');
+  setTimeout(() => button.classList.remove('binning'), 1400);
+}
+
+/** Totals "recount" from zero after a currency change (≈0.7 s, eased). */
+function countUp(root: HTMLElement | null) {
+  if (!root || reducedMotion()) return;
+  const cells = [...root.querySelectorAll<HTMLElement>('.tile .fiat.local[data-v]')];
+  const start = performance.now();
+  const dur = 700;
+  const step = (now: number) => {
+    const k = Math.min(1, (now - start) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    for (const el of cells) {
+      const v = Number(el.dataset.v);
+      if (!Number.isFinite(v)) continue;
+      el.textContent = fmtFiat(k === 1 ? v : v * e, el.dataset.cur ?? 'USD');
+    }
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/**
+ * After a repaint the report keeps its old height as min-height, so the page cannot get
+ * shorter under the reader (which makes the browser jump). Then the extra space is eased away.
+ */
+function settleHeight(el: HTMLElement, oldHeight: number) {
+  el.style.minHeight = '';
+  const newHeight = el.offsetHeight;
+  if (newHeight >= oldHeight || reducedMotion()) return;
+  el.style.minHeight = `${oldHeight}px`;
+  const anim = el.animate([{ minHeight: `${oldHeight}px` }, { minHeight: `${newHeight}px` }],
+    { duration: 320, easing: 'cubic-bezier(.3,.7,.2,1)' });
+  anim.finished.then(() => { el.style.minHeight = ''; }, () => { el.style.minHeight = ''; });
+  el.style.minHeight = '';
+}
+
+/**
+ * Scanner progress in the page language. The scanners speak English; we only trust their
+ * stage and the numbers in the message, never show the raw text.
+ */
+function progressText(p: ScanProgress, source: string): string {
+  if (p.message === t('progress.prices')) return p.message;
+  const nums = (p.message.match(/\d[\d,  ]*/g) ?? []).map((x) => Number(x.replace(/[^\d]/g, '')));
+  switch (p.stage) {
+    case 'init': return source === 'sample' ? t('progress.sample') : source === 'import' ? t('progress.file') : t('progress.init');
+    case 'syncing':
+      if (source === 'sample') return t('progress.sample');
+      if (nums.length >= 2) return t('progress.syncTime', { blocks: fmtInt(nums[0]), s: fmtInt(nums[1]) });
+      return nums.length ? t('progress.sync', { blocks: fmtInt(nums[0]) }) : t('progress.init');
+    case 'enhancing': return t('progress.enhance');
+    case 'reading': return source === 'import' ? t('progress.file') : source === 'sample' ? t('progress.sample') : t('progress.read');
+    case 'done': return nums.length ? t('progress.done', { n: plural('tx', nums[0]) }) : t('progress.read');
+    default: return t('progress.init');
+  }
 }
