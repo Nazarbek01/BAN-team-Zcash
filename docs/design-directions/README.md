@@ -1,98 +1,66 @@
-# Design directions for the UI redesign
+# Design directions for the UI redesign (round 2)
 
-Three visual directions for Zcash Ledger, proposed by role C (UI) for the team to choose from.
-These are static mockups only. Nothing in the app changes until the team picks one.
+Two directions, rebuilt from scratch after the first three were rejected. Static mockups
+only: nothing in the app changes until the team picks one. Numbers are sample data and
+totals add up.
 
-Colors are placeholders: each direction keeps its palette in a few CSS variables and the
-logo in one file (`mockups/logo.svg`), so the team's own colors and logo can be dropped in.
+- Criteria, scores and the token plan: [CRITERIA.md](CRITERIA.md)
+- Clickable preview: download `prototype/` and open `index.html` (works offline). Switch
+  direction, screen (key entry, scan, ledger, incomplete rows, empty, error, sample) and
+  width (desktop or phone 390).
 
-## Clickable preview
+![Both directions, all key screens](compare.png)
 
-`prototype/index.html` shows every screen in all three directions with a switcher:
-direction, screen (key entry, scan with live counters, ledger, incomplete rows, empty,
-error, sample data) and width (desktop or phone 390). Download the folder and open
-`index.html` in a browser; it works offline. All numbers are sample data; totals add up.
+## «Сверка» (reconciliation), 9 of 10, recommended
 
-![All screens compared](compare.png)
-
-## B. «Выписка» (statement), recommended
-
-White page, one grotesk (Golos Text), a very large headline and one large KZT amount as the
-hero of the screen. Pale green and red tags for income and expense, 1px borders, 6px radius,
-one staggered fade-in that is switched off under `prefers-reduced-motion`.
-
-Why recommended: the design skills point to it (see below), it has the best contrast,
-reads well on video, and new colors and a logo drop in without redesign.
+The first screen reconciles one real shielded transaction as an equation: spent note 2,5
+− change 0,4841 − fee 0,0004 = expense 2,0155 ZEC. That is our pitch, "change is never
+income", shown instead of told; it plays once on load and is static under reduced motion.
+Geologica with its sharpness axis on the headline and big numbers; white page, deep ink,
+Kazakh sky blue only for internal moves and focus, Zcash gold only in the mark.
 
 | 1920×1080 | Phone 390 |
 |---|---|
-| ![B 1920](b-1920.png) | ![B 390](b-390.png) |
+| ![](screens/1-home-desk.png) | ![](screens/1-home-phone.png) |
+| ![](screens/1-results-desk.png) | ![](screens/1-results-phone.png) |
 
-## A. «Гроссбух» (ledger book)
+Minus one point: the top right beside the headline is empty at 1920.
 
-Ruled ledger paper, a red double margin rule, a round "ZEC" stamp, serif headings
-(Source Serif 4) with Golos Text for the interface. The most "accounting" and memorable look.
+## «Бланк» (tax form), 8 of 10
 
-| 1920×1080 | Phone 390 |
-|---|---|
-| ![A 1920](a-1920.png) | ![A 390](a-390.png) |
-
-## C. «Ночная касса» (night desk)
-
-Dark navy desk, paper-sheet cards on top, gold accents. Strong on video, but the skills
-advise care with dark themes (contrast of small text).
+The vernacular of a Kazakh tax return: numbered form sections and field codes, totals in
+comb cells, one spot ink, finished with a violet "Shielded ZEC" stamp. Onest.
 
 | 1920×1080 | Phone 390 |
 |---|---|
-| ![C 1920](c-1920.png) | ![C 390](c-390.png) |
+| ![](screens/2-home-desk.png) | ![](screens/2-home-phone.png) |
+| ![](screens/2-results-desk.png) | ![](screens/2-results-phone.png) |
 
-## Where the rules come from
+Minus two: field codes add visual noise; the stamp is a little theatrical.
 
-Skills chosen by Arsen, read in full (text and local Python only, no network calls or hooks):
+## Dropped: «Гроссбух» and «Ночная касса» (5 of 10 each)
 
-- **frontend-design** (Anthropic): warm cream background + high-contrast serif is the most
-  common "AI-generated" look, so the current design moves away from it; spend boldness in one
-  place (here: the big amount).
-- **apple-design** (emilkowalski/skills): negative tracking on large type, leading that
-  tightens with size, one motion that respects reduced motion.
-- **minimalist-ui** (Leonxlnx/taste-skill-classics): pale semantic tags, flat 1px borders,
-  6px buttons, no heavy shadows.
-- **ui-ux-pro-max** (nextlevelbuilder): its design-system search returned "Minimalism &
-  Swiss Style" for a fintech/accounting tool. Its font suggestion Orbitron was dropped: it has
-  no Kazakh letters.
-- **web-design-guidelines** (Vercel): checklist for reviewing the implementation.
+Cream paper with a serif display and navy with amber are exactly the default looks the
+design skills tell us to avoid.
 
-All directions keep `src/ui/DESIGN-RULES.md`: contrast ≥ 4.5:1, controls ≥ 44px, one primary
-button per screen, key masked, Kazakh glyphs covered by the chosen fonts (Golos Text,
-Source Serif 4, IBM Plex Mono; self-hosted, no font CDN because of the CSP).
+## Skills used, and how
 
-## More skills found and read (beyond Arsen's list)
+| Skill | Source | Used for |
+|---|---|---|
+| frontend-design | Anthropic | Process: token plan, check against generic defaults, one bold element, written critique each round. Rejected round 1 for its tells. |
+| apple-design | emilkowalski/skills | Tracking −0.045em on display sizes, leading that tightens with size, one interruptible reveal, reduced-motion variant. |
+| ui-ux-pro-max | nextlevelbuilder | Its search for an accounting tool returned "Swiss minimal" (Сверка); pre-delivery checklist (44px, contrast, focus, reduced motion). |
+| minimalist-ui | Leonxlnx/taste-skill-classics | Pale semantic tags, no heavy shadows, no gradients. |
+| data-dense-design | sickn33/agentic-awesome-skills | Tabular lining figures, right-aligned amounts, totals row with a heavy rule. |
+| typography | bencium/bencium-marketplace | Real minus sign, non-breaking spaces before ₸ and $, ellipsis character in "Сканирую…". |
+| design-audit | same repo | Audit dimensions used for each critique round (hierarchy, spacing, states, empty and error). |
+| web-design-guidelines | Vercel | Labels, `aria-live` on progress, `autocomplete="off"` and `spellcheck=false` on the key, `text-wrap: balance`, no `transition: all`. |
 
-| Skill | Source | What we took | Safety |
-|---|---|---|---|
-| data-dense-design | [sickn33/agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills/tree/HEAD/plugins/agentic-awesome-skills-claude/skills/design-it/data-dense-design) | Tabular lining numerals so digits align, right-aligned amounts, 1px rules, muted red and green. Its tiny 11px type and dark-only advice were rejected (DESIGN-RULES needs ≥ 14px and contrast). | Text only |
-| typography | [bencium/bencium-marketplace](https://github.com/bencium/bencium-marketplace) (after Butterick's *Practical Typography*) | Real minus sign for negatives, non-breaking space before ₸ and $, no all caps, one space after punctuation. | Text only |
-| design-audit | same repo | Phased audit plan for the implementation pass. | Text only |
-| hue | [dominikmartn/hue](https://github.com/dominikmartn/hue) | Method: write the chosen direction down as a design spec so every session draws the same UI. | Text only, has its own prompt-injection note |
-| AccessLint | [accesslint/claude-marketplace](https://github.com/accesslint/claude-marketplace) | Contrast and keyboard checks after implementation. | Runs an npx MCP server: **not installed**, we use Playwright checks instead |
+## References seen live (19 Dec 2026)
 
-Overview article used to find them: [Snyk, top Claude skills for UI/UX](https://snyk.io/articles/top-claude-skills-ui-ux-engineers/).
+Zodl (ZEC big, fiat as a chip under it), Mercury (one headline, one action), Ramp (live
+tabular counters: our scan screen), Wise (the calculator that shows the fee: our
+reconciliation), Puzzle, Linear (the product itself as the hero), Stripe Press. Their
+screenshots are kept in the team's project files, not in git.
 
-## References and what each gave
-
-Seven sites were opened **live** in Chrome on 19 Dec 2026 and screenshotted (screenshots are
-kept in the team's project files, not in git, since they are other companies' pages).
-
-| Site | Seen how | What we saw | Taken into the directions |
-|---|---|---|---|
-| [Zodl (ex-Zashi)](https://zodl.com/) | live | Zcash wallet: balance as a huge "ⓩ10.123" with the dollar value in a small chip under it; one purple accent. | ZEC amount big, fiat small and secondary, in every direction. The Zcash ecosystem itself uses this hierarchy, so judges will read it instantly. |
-| [Mercury](https://mercury.com/) | live | Huge centred grotesk headline on a dark gradient, one-line email field with the button inside it, quiet secondary button. | B: one short headline, one primary action, the second action visually quieter. |
-| [Ramp](https://ramp.com/) | live | Warm off-white, short centred headline, a single lime button, and a live ticker of counters with tabular figures along the bottom. | B: tabular figures everywhere; scan progress shown as live counters (blocks scanned, transactions found) instead of a percentage. |
-| [Wise](https://wise.com/) | live | Heavy condensed display in caps, lime green, the real calculator as the hero, "you send / fee / recipient gets". | B: the breakdown under the big amount (received, change is not income, NBK rate). We avoid all caps (typography skill). |
-| [Puzzle](https://puzzle.io/) | live | Accounting product: off-white, plain sans headline, a small mono "eyebrow" tag, one lavender accent. | Calm accounting tone; tiles Income, Expense, Fee, Net above the detail. |
-| [Linear](https://linear.app/) | live | Dark, the real product UI as the hero, small white pill buttons. | C: dark direction shows the actual ledger as the hero, not an illustration. |
-| [Stripe Press](https://stripe.press/) | live | Editorial serif italics in a moving title strip, mono labels in brackets, paper tone. | A: serif headings and a bookish feel for the ledger direction. |
-| [Stripe](https://stripe.com/), [Revolut](https://www.revolut.com/), [Algorand](https://algorand.co/) | article ([Blend](https://www.blendb2b.com/blog/best-fintech-website-examples)) | Not opened. | Show the real product in the hero; live chain numbers as proof. |
-
-The mockup HTML is `mockups/body.html` with one of `a.css`, `b.css`, `c.css`; fonts are not
-committed here, so it falls back to system fonts if opened directly.
+Fonts: Geologica and Onest, SIL Open Font License, self-hosted (the CSP allows no font CDN).

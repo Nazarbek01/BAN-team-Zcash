@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zcash Ledger: три направления дизайна</title>
-<meta name="claude:search" content="Clickable preview of three visual directions for Zcash Ledger, a browser app that turns a Zcash viewing key into accounting books. Switch direction, screen (key entry, scan, ledger, incomplete rows, empty, error, sample) and desktop or phone width. Static mockup with sample numbers.">
+<title>Zcash Ledger: направления дизайна</title>
+<meta name="claude:search" content="Clickable preview of design directions for Zcash Ledger, a browser app that turns a Zcash viewing key into accounting books. Switch direction, screen (key entry, scan, ledger, incomplete rows, empty, error, sample) and desktop or phone width. Static mockup with sample numbers.">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="proto.css">
 </head>
@@ -12,9 +12,8 @@
 <div class="chooser" role="toolbar" aria-label="Переключатели превью">
   <div class="group" role="group" aria-label="Направление">
     <span class="glabel">Направление</span>
-    <button type="button" data-dir="b" aria-pressed="true">B. Выписка</button>
-    <button type="button" data-dir="a" aria-pressed="false">A. Гроссбух</button>
-    <button type="button" data-dir="c" aria-pressed="false">C. Ночная касса</button>
+    <button type="button" data-dir="1" aria-pressed="true">Сверка</button>
+    <button type="button" data-dir="2" aria-pressed="false">Бланк</button>
   </div>
   <div class="group" role="group" aria-label="Экран">
     <span class="glabel">Экран</span>
@@ -34,147 +33,162 @@
 </div>
 
 <div class="stage">
-<div class="app dir-b" id="app" data-screen="home">
+<div class="app d1" id="app" data-screen="home">
+
   <header class="top">
-    <div class="brand"><img class="logo" src="logo.svg" alt="" width="32" height="32"><span>Zcash Ledger</span></div>
-    <nav class="lang" aria-label="Язык"><button type="button" class="on">RU</button><button type="button">EN</button><button type="button">ҚАЗ</button></nav>
+    <a class="brand" href="#" aria-label="Zcash Ledger, на главную">
+      <svg class="mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#F4B728"/><path d="M9 9.5h14v3.2L14.2 20h8.8v2.5H9v-3.2l8.8-7.3H9z" fill="#0C1A2B"/></svg>
+      <span>Zcash Ledger</span>
+    </a>
+    <span class="formcode only-2" aria-hidden="true">Форма ZL-910</span>
+    <nav class="lang" aria-label="Язык интерфейса"><button type="button" aria-current="true">RU</button><button type="button">EN</button><button type="button">ҚАЗ</button></nav>
   </header>
 
   <main>
-    <!-- Sample banner -->
-    <div class="banner show-sample" role="status"><b>Пример данных.</b> Это демонстрационный кошелёк, не ваш. CSV скачается как zcash-ledger-SAMPLE.csv.</div>
+    <p class="banner on-sample" role="status"><b>Пример данных.</b> Это демонстрационный кошелёк. CSV скачается как zcash-ledger-SAMPLE.csv.</p>
 
-    <!-- HOME / SCAN / ERROR: hero with form -->
-    <section class="hero show-home show-scan show-error">
-      <div class="hero-text">
-        <h1>Бухгалтерия по ключу, который не может тратить</h1>
-        <p class="lead show-home">Вставьте ключ просмотра Zcash и получите журнал для бухгалтера: доходы, расходы, комиссии, сдача отдельно, курс тенге на день платежа. Всё считается в вашем браузере.</p>
+    <!-- ===== Key entry / scan / error ===== -->
+    <section class="hero on-home on-scan on-error" aria-labelledby="h1">
+      <div class="intro">
+        <h1 id="h1">Бухгалтерия по&nbsp;ключу, который не&nbsp;может тратить</h1>
+        <p class="lead on-home">Вставьте ключ просмотра Zcash. Браузер сам расшифрует историю и соберёт журнал: доход, расход, комиссия, сдача отдельно, тенге по курсу дня.</p>
 
-        <div class="card progress show-scan" role="status" aria-live="polite">
-          <div class="p-head"><b>Синхронизация блоков</b><span class="muted">шаг 1 из 3</span></div>
-          <div class="bar" aria-hidden="true"><span></span></div>
+        <div class="state scan on-scan" role="status" aria-live="polite">
+          <div class="state-head"><b>Читаю блоки</b><span>шаг 1 из 3</span></div>
+          <div class="track" aria-hidden="true"><i></i></div>
           <dl class="counters">
-            <div><dt>Блоков просмотрено</dt><dd>1&nbsp;284&nbsp;512</dd></div>
-            <div><dt>Транзакций найдено</dt><dd>7</dd></div>
-            <div><dt>Прошло</dt><dd>0:42</dd></div>
+            <div><dt>Высота сейчас</dt><dd>3&nbsp;612&nbsp;448</dd></div>
+            <div><dt>Блоков прочитано</dt><dd>12&nbsp;448</dd></div>
+            <div><dt>Ваших транзакций</dt><dd>7</dd></div>
           </dl>
-          <div class="p-actions"><button type="button" class="secondary">Отменить</button><span class="muted small">Ключ остаётся только в этой вкладке.</span></div>
+          <div class="row"><button type="button" class="btn ghost">Отменить</button><span class="note">Ключ только в этой вкладке и сотрётся после скана.</span></div>
         </div>
 
-        <div class="card failure show-error" role="alert">
-          <div class="p-head"><b>Сервер блоков не отвечает</b></div>
-          <p>Публичный сервер lightwalletd недоступен или перегружен. Ваш ключ уже стёрт из памяти.</p>
-          <p class="next"><b>Что делать:</b> подождите минуту и повторите, или откройте «Пример», чтобы посмотреть журнал без сети.</p>
-          <div class="p-actions"><button type="button" class="primary">Повторить скан</button><button type="button" class="secondary">Показать на примере</button></div>
+        <div class="state fail on-error" role="alert">
+          <div class="state-head"><b>Сервер блоков не отвечает</b></div>
+          <p>Публичный сервер lightwalletd недоступен. Ключ уже стёрт из памяти, ничего не отправлено.</p>
+          <p class="next">Повторите через минуту или откройте пример, он работает без сети.</p>
+          <div class="row"><button type="button" class="btn primary">Повторить скан</button><button type="button" class="btn ghost">Открыть пример</button></div>
         </div>
 
-        <form class="key" onsubmit="return false">
-          <label for="k">Ключ просмотра (UFVK)</label>
-          <div class="field"><input id="k" class="masked" value="uviewtest1qqqqqqqqqqqqqqqqqqqqqqqqqqqqq" readonly aria-describedby="kh"><button type="button" class="eye">Показать</button></div>
-          <p class="hint" id="kh">Начинается с uview1. Видит историю, но не может тратить.</p>
-          <label for="h">Высота создания кошелька</label>
-          <div class="field"><input id="h" value="3 600 000" readonly></div>
-          <div class="actions">
-            <button type="button" class="primary scan-btn"><span class="show-home show-error">Сканировать</span><span class="show-scan">Сканирую…</span></button>
-            <button type="button" class="secondary show-home show-error">Показать на примере</button>
+        <form class="key on-home on-scan" onsubmit="return false" aria-label="Ключ и высота">
+          <div class="fld">
+            <label for="ufvk"><span class="code only-2">1.1</span>Ключ просмотра <abbr title="Unified Full Viewing Key: видит историю, но не может тратить">UFVK</abbr></label>
+            <div class="inp"><input id="ufvk" name="ufvk" class="masked" value="uview1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" autocomplete="off" spellcheck="false" readonly aria-describedby="ufvk-h"><button type="button" class="reveal" aria-label="Показать ключ">Показать</button></div>
+            <p class="help" id="ufvk-h">Начинается с uview1. Видит историю, тратить не может.</p>
           </div>
-          <p class="privacy"><b>Ключ не покидает устройство.</b> Сервер блоков видит только ваш IP и высоту, с которой начать.</p>
+          <div class="fld short">
+            <label for="bd"><span class="code only-2">1.2</span>Высота создания кошелька</label>
+            <div class="inp"><input id="bd" name="birthday" inputmode="numeric" value="3 600 000" autocomplete="off" readonly aria-describedby="bd-h"></div>
+            <p class="help" id="bd-h">Не помните? Оставьте пустым, начнём с 1 января 2026.</p>
+          </div>
+          <div class="row actions">
+            <button type="button" class="btn primary"><span class="on-home">Сканировать</span><span class="on-scan">Сканирую…</span></button>
+            <button type="button" class="btn ghost on-home">Показать на примере</button>
+          </div>
+          <p class="privacy"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5 2.5 4v4c0 3.2 2.3 5.6 5.5 6.5 3.2-.9 5.5-3.3 5.5-6.5V4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><b>Ключ не покидает устройство.</b> Сервер блоков видит только ваш IP и высоту, с которой начать.</span></p>
         </form>
       </div>
 
-      <aside class="hero-visual" aria-label="Как выглядит журнал">
-        <div class="sheet">
-          <div class="sheet-head"><span>Журнал, ноябрь 2026</span><span class="stamp" aria-hidden="true">ZEC</span></div>
-          <div class="statement">
-            <span class="big">+3,10000000 ZEC</span>
-            <span class="chip">493&nbsp;810&nbsp;₸ · 1&nbsp;096,40&nbsp;$</span>
-            <dl class="calc">
-              <div><dt>Пришло на кошелёк</dt><dd>3,10000000 ZEC</dd></div>
-              <div><dt>Сдача, не доход</dt><dd>0,00000000 ZEC</dd></div>
-              <div><dt>Курс НБК на 9 ноября</dt><dd>159&nbsp;293&nbsp;₸</dd></div>
-            </dl>
-          </div>
-          <table class="mini">
-            <thead><tr><th scope="col">Дата</th><th scope="col">Назначение</th><th scope="col" class="n">Доход</th><th scope="col" class="n">Расход</th></tr></thead>
-            <tbody>
-              <tr><td>9 нояб.</td><td>Счёт №103, Steppe Tours</td><td class="n in">493&nbsp;810&nbsp;₸</td><td class="n"></td></tr>
-              <tr><td>18 нояб.</td><td>Figma и Adobe</td><td class="n"></td><td class="n out">53&nbsp;282&nbsp;₸</td></tr>
-              <tr class="dim"><td>28 нояб.</td><td>Сдача, внутренний перевод</td><td class="n">—</td><td class="n">—</td></tr>
-              <tr><td>1 дек.</td><td>Иллюстратору</td><td class="n"></td><td class="n out">261&nbsp;283&nbsp;₸</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <ol class="how">
-          <li><b>Ключ просмотра</b> остаётся в браузере</li>
-          <li><b>Сервер блоков</b> отдаёт только блоки</li>
-          <li><b>WebZjs</b> расшифровывает их у вас</li>
-          <li><b>Журнал и CSV</b> для бухгалтера</li>
+      <!-- Direction 1 hero: reconciliation equation -->
+      <figure class="recon only-1" aria-label="Пример разбора одной транзакции">
+        <figcaption><span>1 декабря, Orchard</span><span class="tx">e902…aa41</span></figcaption>
+        <ol class="eq">
+          <li class="r1"><span class="what">Потрачена заметка</span><span class="amt">2,50000000</span></li>
+          <li class="r2"><span class="what">Сдача вернулась вам <em>не доход</em></span><span class="amt sky">−0,48410000</span></li>
+          <li class="r3"><span class="what">Комиссия сети</span><span class="amt">−0,00040000</span></li>
+          <li class="r4 sum"><span class="what">Расход: «Иллюстратору, макеты»</span><span class="amt big">2,01550000<small>ZEC</small></span></li>
         </ol>
+        <p class="fiat"><span class="chip">261&nbsp;282,74&nbsp;₸</span><span class="chip quiet">575,94&nbsp;$</span><span class="rate">курс НБК на 1 декабря</span></p>
+        <p class="caption">Кошелёк показал бы «−2,5 ZEC». В журнал попадает то, что ушло на самом деле.</p>
+      </figure>
+
+      <!-- Direction 2 hero: the form's totals section, pre-filled sample -->
+      <aside class="form-preview only-2" aria-label="Как выглядит итог">
+        <div class="sec-title"><span class="code">Раздел 2</span>Итоги за ноябрь 2026, пример</div>
+        <dl class="lines">
+          <div><dt><span class="code">2.1</span>Доход</dt><dd class="cells in">3,10000000</dd><dd class="kzt">493&nbsp;810,00&nbsp;₸</dd></div>
+          <div><dt><span class="code">2.2</span>Расход</dt><dd class="cells out">0,33450000</dd><dd class="kzt">53&nbsp;282,47&nbsp;₸</dd></div>
+          <div><dt><span class="code">2.3</span>Комиссии</dt><dd class="cells">0,00030000</dd><dd class="kzt">47,79&nbsp;₸</dd></div>
+          <div class="muted"><dt><span class="code">2.4</span>Сдача</dt><dd class="cells">0,50000000</dd><dd class="kzt">не учитывается</dd></div>
+          <div class="total"><dt><span class="code">2.5</span>Итого</dt><dd class="cells">2,76520000</dd><dd class="kzt">440&nbsp;479,74&nbsp;₸</dd></div>
+        </dl>
+        <div class="stamp" aria-hidden="true"><span>Shielded</span><b>ZEC</b><span>ключ не передан</span></div>
       </aside>
     </section>
 
-    <!-- RESULTS / PARTIAL / SAMPLE / EMPTY -->
-    <section class="results show-results show-partial show-sample show-empty">
-      <div class="rbar">
-        <div><h2>Журнал операций</h2><p class="muted">Кошелёк с высоты 3&nbsp;600&nbsp;000, 5 операций, 9 ноября – 12 декабря 2026</p></div>
-        <div class="rbar-actions"><button type="button" class="secondary">Новый скан</button><button type="button" class="primary show-results show-partial show-sample">Скачать CSV</button></div>
+    <!-- ===== Results ===== -->
+    <section class="results on-results on-partial on-sample on-empty" aria-labelledby="h2">
+      <div class="rhead">
+        <div>
+          <h2 id="h2">Журнал операций</h2>
+          <p class="meta">5 операций с 9 ноября по 12 декабря 2026, высота 3&nbsp;600&nbsp;000</p>
+        </div>
+        <div class="row">
+          <button type="button" class="btn ghost">Новый скан</button>
+          <button type="button" class="btn primary on-results on-partial on-sample">Скачать CSV</button>
+        </div>
       </div>
 
-      <div class="card empty show-empty" role="status">
-        <div class="p-head"><b>Транзакций не найдено</b></div>
-        <p>Скан прошёл до конца, но для этого ключа операций нет начиная с высоты 3&nbsp;600&nbsp;000.</p>
-        <p class="next"><b>Что делать:</b> если кошелёк старше, укажите более раннюю высоту создания. Проверьте и то, что ключ от того кошелька.</p>
-        <div class="p-actions"><button type="button" class="primary">Изменить высоту</button></div>
+      <div class="state empty on-empty" role="status">
+        <div class="state-head"><b>За этот период операций нет</b></div>
+        <p>Скан дошёл до текущего блока. Начиная с высоты 3&nbsp;600&nbsp;000 этот ключ ничего не получал и не отправлял.</p>
+        <p class="next">Если кошелёк старше, укажите более раннюю высоту создания.</p>
+        <div class="row"><button type="button" class="btn primary">Изменить высоту</button></div>
       </div>
 
-      <div class="notice show-partial" role="note"><b>2 строки неполные.</b> Сервер не отдал полные данные этих транзакций: суммы посчитаны, но мемо и комиссия могут отсутствовать. Повторите скан позже.</div>
+      <p class="notice on-partial" role="note"><b>2 строки неполные.</b> Сервер не отдал полные данные этих транзакций: суммы посчитаны, мемо и комиссия могут отсутствовать. Повторите скан позже.</p>
 
-      <div class="tiles show-results show-partial show-sample">
-        <div class="tile"><span class="l">Доход</span><span class="z in">+7,55000000 ZEC</span><span class="f">1&nbsp;121&nbsp;493,16&nbsp;₸</span><span class="u">2&nbsp;497,19&nbsp;$</span></div>
-        <div class="tile"><span class="l">Расходы</span><span class="z out">−2,35000000 ZEC</span><span class="f">314&nbsp;565,21&nbsp;₸</span><span class="u">694,16&nbsp;$</span></div>
-        <div class="tile"><span class="l">Комиссии</span><span class="z">−0,00070000 ZEC</span><span class="f">88,34&nbsp;₸</span><span class="u">0,20&nbsp;$</span></div>
-        <div class="tile net"><span class="l">Итого за период</span><span class="z">+5,19930000 ZEC</span><span class="f">806&nbsp;839,61&nbsp;₸</span><span class="u">1&nbsp;802,83&nbsp;$</span></div>
+      <div class="totals on-results on-partial on-sample">
+        <div class="t net">
+          <span class="lbl"><span class="code only-2">2.5</span>Итого за период</span>
+          <span class="zec">+5,19930000<small>ZEC</small></span>
+          <span class="fiatline"><span class="chip">806&nbsp;839,61&nbsp;₸</span><span class="chip quiet">1&nbsp;802,83&nbsp;$</span></span>
+        </div>
+        <dl class="t parts">
+          <div><dt><span class="code only-2">2.1</span>Доход</dt><dd class="z in">+7,55000000</dd><dd class="f">1&nbsp;121&nbsp;493,16&nbsp;₸</dd><dd class="u">2&nbsp;497,19&nbsp;$</dd></div>
+          <div><dt><span class="code only-2">2.2</span>Расход</dt><dd class="z out">−2,35000000</dd><dd class="f">314&nbsp;565,21&nbsp;₸</dd><dd class="u">694,16&nbsp;$</dd></div>
+          <div><dt><span class="code only-2">2.3</span>Комиссии</dt><dd class="z">−0,00070000</dd><dd class="f">88,34&nbsp;₸</dd><dd class="u">0,20&nbsp;$</dd></div>
+          <div class="muted"><dt><span class="code only-2">2.4</span>Внутренние</dt><dd class="z">0,50000000</dd><dd class="f">не доход</dd><dd class="u">сдача, пулы</dd></div>
+        </dl>
       </div>
 
-      <div class="tablebox show-results show-partial show-sample">
-        <table class="ledger">
-          <thead><tr><th scope="col">Дата</th><th scope="col">Тип</th><th scope="col" class="n">Сумма, ZEC</th><th scope="col" class="n">В тенге / долларах</th><th scope="col" class="n">Комиссия</th><th scope="col">Мемо</th><th scope="col">txid</th></tr></thead>
+      <div class="tbl on-results on-partial on-sample">
+        <table>
+          <caption class="sr">Журнал операций</caption>
+          <thead><tr><th scope="col">Дата</th><th scope="col">Операция</th><th scope="col" class="n">ZEC</th><th scope="col" class="n">Тенге</th><th scope="col" class="n">Доллары</th><th scope="col" class="n">Комиссия</th><th scope="col">Мемо</th></tr></thead>
           <tbody>
-            <tr><td>9 нояб.</td><td><span class="tag t-in">Доход</span><span class="pool">Пул: Orchard</span></td><td class="n in">+3,10000000</td><td class="n">493&nbsp;810,00&nbsp;₸<span class="sub">1&nbsp;096,40&nbsp;$</span></td><td class="n muted">—</td><td>Счёт №103, Steppe Tours</td><td class="mono">a41f…09c2</td></tr>
-            <tr><td>18 нояб.</td><td><span class="tag t-out">Расход</span><span class="pool">Пул: Orchard</span></td><td class="n out">−0,33450000</td><td class="n">53&nbsp;282,47&nbsp;₸<span class="sub">118,22&nbsp;$</span></td><td class="n">0,00020000</td><td>Figma и Adobe</td><td class="mono">77be…e1d0</td></tr>
-            <tr class="dim"><td>28 нояб.</td><td><span class="tag t-int">Внутренний</span><span class="pool">Sapling → Orchard</span></td><td class="n">0,50000000</td><td class="n">не доход</td><td class="n">0,00010000</td><td>Сдача и перенос между пулами</td><td class="mono">0c3a…5b7e</td></tr>
-            <tr class="inc-row"><td>1 дек.</td><td><span class="tag t-out">Расход</span><span class="pool">Пул: Orchard</span></td><td class="n out">−2,01550000</td><td class="n">261&nbsp;282,74&nbsp;₸<span class="sub">575,94&nbsp;$</span></td><td class="n">0,00040000</td><td><span class="memo-ok">Иллюстратору, макеты</span><span class="badge show-partial">данные неполные</span></td><td class="mono">e902…aa41</td></tr>
-            <tr class="inc-row"><td>12 дек.</td><td><span class="tag t-in">Доход</span><span class="pool">Пул: Orchard</span></td><td class="n in">+4,45000000</td><td class="n">627&nbsp;683,16&nbsp;₸<span class="sub">1&nbsp;400,79&nbsp;$</span></td><td class="n muted">—</td><td><span class="memo-ok">Счёт №104, Steppe Tours</span><span class="badge show-partial">данные неполные</span></td><td class="mono">5d17…c3f8</td></tr>
+            <tr><td>9 нояб.</td><td><span class="k in">Доход</span><span class="pool">Orchard</span></td><td class="n in">+3,10000000</td><td class="n">493&nbsp;810,00</td><td class="n">1&nbsp;096,40</td><td class="n dim">—</td><td>Счёт №103, Steppe Tours</td></tr>
+            <tr><td>18 нояб.</td><td><span class="k out">Расход</span><span class="pool">Orchard</span></td><td class="n out">−0,33450000</td><td class="n">53&nbsp;282,47</td><td class="n">118,22</td><td class="n">0,00020000</td><td>Figma и Adobe</td></tr>
+            <tr class="int"><td>28 нояб.</td><td><span class="k sky">Внутренний</span><span class="pool">Sapling → Orchard</span></td><td class="n">0,50000000</td><td class="n dim" colspan="2">не доход и не расход</td><td class="n">0,00010000</td><td>Перенос между пулами</td></tr>
+            <tr class="inc"><td>1 дек.</td><td><span class="k out">Расход</span><span class="pool">Orchard</span></td><td class="n out">−2,01550000</td><td class="n">261&nbsp;282,74</td><td class="n">575,94</td><td class="n">0,00040000</td><td><span class="memo">Иллюстратору, макеты</span><span class="flag">данные неполные</span></td></tr>
+            <tr class="inc"><td>12 дек.</td><td><span class="k in">Доход</span><span class="pool">Orchard</span></td><td class="n in">+4,45000000</td><td class="n">627&nbsp;683,16</td><td class="n">1&nbsp;400,79</td><td class="n dim">—</td><td><span class="memo">Счёт №104, Steppe Tours</span><span class="flag">данные неполные</span></td></tr>
           </tbody>
-          <tfoot><tr><td colspan="2">Итого за период</td><td class="n">+5,19930000</td><td class="n">806&nbsp;839,61&nbsp;₸<span class="sub">1&nbsp;802,83&nbsp;$</span></td><td class="n">0,00070000</td><td colspan="2"></td></tr></tfoot>
+          <tfoot><tr><th scope="row" colspan="2">Итого</th><td class="n">+5,19930000</td><td class="n">806&nbsp;839,61</td><td class="n">1&nbsp;802,83</td><td class="n">0,00070000</td><td></td></tr></tfoot>
         </table>
       </div>
     </section>
   </main>
 
-  <footer class="foot">Исходный код на GitHub, коммит 661bbc2. Ключ не покидает устройство.</footer>
+  <footer class="foot"><span>Открытый код на GitHub, MIT.</span><span>Сборка 35dd491.</span></footer>
 </div>
 </div>
 
 <script>
-const app = document.getElementById('app');
-const stage = document.querySelector('.stage');
-function pick(attr, val) {
-  document.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === val)));
+{
+  const app = document.getElementById('app');
+  const stage = document.querySelector('.stage');
+  const press = (attr, val) => document.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === val)));
+  const set = {
+    dir: v => { app.classList.remove('d1', 'd2'); app.classList.add('d' + v); },
+    screen: v => { app.dataset.screen = v; app.classList.remove('play'); void app.offsetWidth; app.classList.add('play'); },
+    width: v => stage.classList.toggle('phone', v === 'phone')
+  };
+  for (const k of Object.keys(set)) document.querySelectorAll('[data-' + k + ']').forEach(b => b.addEventListener('click', () => { set[k](b.dataset[k]); press(k, b.dataset[k]); }));
+  const q = new URLSearchParams(location.search);
+  for (const k of Object.keys(set)) { const v = q.get(k); if (v) document.querySelector('[data-' + k + '="' + v + '"]')?.click(); }
+  app.classList.add('play');
 }
-document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => {
-  app.className = 'app dir-' + b.dataset.dir; pick('dir', b.dataset.dir);
-}));
-document.querySelectorAll('[data-screen]').forEach(b => b.addEventListener('click', () => {
-  app.dataset.screen = b.dataset.screen; pick('screen', b.dataset.screen);
-}));
-document.querySelectorAll('[data-width]').forEach(b => b.addEventListener('click', () => {
-  stage.classList.toggle('phone', b.dataset.width === 'phone'); pick('width', b.dataset.width);
-}));
-const q = new URLSearchParams(location.search);
-if (q.get('dir')) document.querySelector('[data-dir="' + q.get('dir') + '"]')?.click();
-if (q.get('screen')) document.querySelector('[data-screen="' + q.get('screen') + '"]')?.click();
-if (q.get('w') === 'phone') document.querySelector('[data-width="phone"]')?.click();
 </script>
 </body>
 </html>
