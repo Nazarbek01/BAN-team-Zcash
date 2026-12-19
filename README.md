@@ -41,31 +41,72 @@ accountant understands:
 - **CSV export** for Excel / Google Sheets / 1C, print to PDF;
 - categories can be corrected by hand (e.g. a refund).
 
-## 3. Zcash integration
+## 3. Zcash integration & privacy
 
-- **Viewing keys (ZIP 316 Unified Full Viewing Key).** The user gives a UFVK, not a seed.
-  It can see but never spend.
-- **WebZjs** (librustzcash compiled to WebAssembly, [red-dev-inc fork](https://github.com/red-dev-inc/WebZjs)
-  with NU6.3 / Ironwood support) runs in a web worker pool in the page. It downloads
-  compact blocks from a public **lightwalletd** server over gRPC-web and trial-decrypts
-  them locally (Sapling, Orchard, Ironwood).
-- **Our patch** ([webzjs/ledger.patch](webzjs/ledger.patch)) adds transaction
-  *enhancement*: compact blocks do not contain memos or outgoing payments, so after the
-  scan we fetch each wallet transaction in full and decrypt it with the incoming and
-  outgoing viewing keys. This recovers memos, amounts paid to others, and fees.
+```
+ Your browser (nothing below leaves this tab except the arrows to lightwalletd)
+ ┌───────────────────────────────────────────────────────────────────────────┐
+ │ viewing key (UFVK) ──► WebZjs (librustzcash → WASM, worker threads)       │
+ │                         1. sync: compact blocks, trial decryption         │
+ │                         2. enhance: full tx, decrypt with IVK + OVK       │
+ │                                    │ RawTx[] (kind, amount, fee, memo)     │
+ │                                    ▼                                       │
+ │                      Ledger: income / expense / fee / internal, USD, KZT  │
+ │                                    ▼                                       │
+ │                      Table, totals, CSV (generated locally)               │
+ └───────────────────────────────────────────────────────────────────────────┘
+        │ gRPC-web over HTTPS: tree state at birthday, compact blocks,
+        ▼ full transactions by txid
+   lightwalletd proxy (zjs.zec.rocks)
+```
 
-**What stays private / who can access what**
+- **Viewing key, not a seed.** The user pastes a ZIP 316 Unified Full Viewing Key
+  (`uview1…` mainnet, `uviewtest1…` testnet). It can see but never spend. Incoming-only keys
+  (`uivk…`) are rejected because without the outgoing viewing key payments to others are
+  invisible. The key lives only in the tab's memory and is erased after the scan.
+- **WebZjs in the browser.** We use the [red-dev-inc fork](https://github.com/red-dev-inc/WebZjs)
+  of WebZjs at branch `feat/nu7-portable-keys` (final NU7 librustzcash crates, Sapling,
+  Orchard and Ironwood pools). It downloads compact blocks from lightwalletd and
+  trial-decrypts them locally in a pool of web workers.
+- **Our patch** ([`webzjs/ledger.patch`](webzjs/ledger.patch)), applied by
+  [`scripts/build-webzjs.sh`](scripts/build-webzjs.sh):
+  1. **Transaction enhancement** (`enhance_transactions`). Compact blocks carry neither
+     memos nor what was paid to others, so a payment looks like "received <change>". After
+     the scan we download each wallet transaction in full and decrypt every output with the
+     UFVK (incoming and outgoing viewing keys). Outputs are summed as *incoming* (to our
+     external addresses), *internal* (change) and *outgoing* (to others). If the wallet
+     created change or outgoing outputs it funded the tx: outgoing > 0 → **expense** of the
+     outgoing sum, otherwise **internal transfer**; the fee is then read from the
+     transaction and attributed to us. Otherwise the tx is **income** with no fee. Text memos
+     are kept as the payment purpose. We do not use WebZjs's own `tx_type`/`value`,
+     which ignore spent inputs.
+  2. **New consensus branch ids.** Testnet and mainnet already run an upgrade newer than
+     the crates know (branch id `0x42e13092`). For parsing only, the patch replaces an
+     unknown branch id in the v5 header with the one for that height, so decryption still
+     works.
+  3. **View-only build.** Sending, proving and proof verification are compiled out and the
+     Sapling proving parameters are not bundled: the WASM is 5.8 MB instead of 58 MB, and
+     this build cannot create a transaction even in principle.
+  4. **No transparent address queries.** The transparent part of the UFVK is removed before
+     import, so sync never sends the wallet's transparent addresses to the server.
+- **Rows that could not be enhanced** (server error, unparsable tx) are kept from the
+  compact scan and marked *incomplete* in the table instead of being silently wrong.
+
+**What stays private / who learns what**
 
 | Party | Learns | Does not learn |
 |---|---|---|
-| This website (static files) | nothing: no backend, no analytics. Prices come from a static file shipped with the site (`public/prices/zec-daily.json`), so no price service is contacted | key, addresses, amounts, dates |
-| lightwalletd server (`zjs.zec.rocks`) | your IP; which block range you scanned (≈ wallet birthday); **which txids are yours** (full-tx downloads) | key, amounts, memos, counterparties |
-| Your browser storage | cached prices, your manual category changes | the key (never stored) |
-| Anyone you give the CSV | full history with txids and amounts | |
+| This website (static files on Netlify) | that someone loaded the page. No backend, no analytics; prices come from a file shipped with the site (`public/prices/zec-daily.json`) | key, addresses, amounts, dates |
+| lightwalletd proxy (`zjs.zec.rocks`) | your IP; the birthday height (tree state request) and the scanned range; **which txids are yours** (full-transaction downloads) | key, amounts, memos, counterparties, transparent addresses |
+| Your browser storage | cached prices and the UI language | the key, transactions, your category edits (memory only) |
+| Anyone you give the CSV | full history with txids, amounts and memos | |
 
-Anyone holding a UFVK sees the complete history of that account, incoming and outgoing.
-Give it only to people you would show your bank statement to. Use Tor / a VPN if you do
-not want the lightwalletd operator to link txids to your IP.
+The Content-Security-Policy (`vite.config.ts`) allows network connections only to the page
+itself and `https://zjs.zec.rocks`, so even a bug cannot send the key elsewhere: check it in
+DevTools → Network. Anyone holding a UFVK sees the complete history of that account,
+incoming and outgoing, including future transactions; give it only to people you would show
+your bank statement to. Use Tor or a VPN if you do not want the lightwalletd operator to link
+your txids to your IP.
 
 ## 4. Installation
 
@@ -110,13 +151,30 @@ Income **7.55 ZEC**, Expenses **2.35 ZEC**, Fees **0.0007 ZEC**, Net **5.1993 ZE
 
 ## 7. Limitations
 
-- Transparent-only transactions are not shown; shielding from a transparent address may
-  appear as income (mark it *Internal transfer* by hand).
-- First scan of an old wallet is slow: enter a recent birthday height.
-- The wallet is kept in memory only; reloading the page rescans.
-- Fees are shown only for transactions this wallet paid.
-- Prices are daily closes (UTC) from a snapshot bundled with the site (ZEC/USD from Kraken, USD/KZT from the National Bank of Kazakhstan via Frankfurter), refreshed with `node src/ledger/update-prices.mjs` before deploy. Transactions after the snapshot date have no fiat value until it is refreshed.
-- _TODO: NU7 compatibility notes after testing on mainnet._
+- **lightwalletd sees your txids and IP.** Enhancement downloads every wallet transaction by
+  txid; there is no private-retrieval option yet. Every visit rescans, so repeated visits
+  from one IP repeat the same birthday and txids and can be linked.
+- **Transparent funds are not covered.** The transparent part of the key is dropped (see §3),
+  so transparent-only transactions are not listed and shielding from a transparent address
+  shows only its shielded side. Mark such rows by hand if needed.
+- **Fees** are shown only for transactions this wallet paid. If a transaction also spent
+  transparent inputs, its fee cannot be computed from the shielded data and is shown as
+  unknown.
+- **Incomplete rows.** If the full transaction cannot be downloaded or parsed, the row keeps
+  the compact-scan view (amount may be the change, no memo) and is marked *incomplete*.
+- **Future network upgrades.** The WebZjs crates know upgrades up to NU7. Newer
+  transactions are parsed with a branch-id substitution (§3); a future change to the
+  transaction format would need a WebZjs update.
+- **No real progress percentage.** WebZjs `sync()` holds the wallet until it finishes, so the
+  UI shows elapsed time, not a percentage. Cancel stops waiting for the result; the
+  scan itself finishes in the background.
+- **Scan time** grows with the number of blocks since the birthday: enter the real wallet
+  birthday, not an old height. A birthday later than the first transaction silently misses
+  earlier ones.
+- **Nothing is cached.** Reloading the page means a full rescan.
+- **CSP needs `'unsafe-eval'`**: `wasm_thread` inside WebZjs calls `eval("self")` to detect
+  workers. `connect-src` still limits where data can go.
+- **Prices** are daily closes (UTC) from a snapshot bundled with the site (ZEC/USD from Kraken, USD/KZT from the National Bank of Kazakhstan via Frankfurter), refreshed with `node src/ledger/update-prices.mjs` before deploy. Transactions after the snapshot date have no fiat value until it is refreshed.
 
 ## 8. Demo links
 
