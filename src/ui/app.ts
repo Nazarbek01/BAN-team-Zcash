@@ -24,6 +24,8 @@ import {
 } from './validate';
 
 const REPO_URL = 'https://github.com/Nazarbek01/BAN-team-Zcash';
+/** Set just before the reload that stops a cancelled scan, so the next page load can say so. */
+const CANCEL_FLAG = 'zl-scan-cancelled';
 const COMMIT: string | undefined = import.meta.env.VITE_COMMIT_REF;
 
 type Source = 'sample' | 'webzjs' | 'import';
@@ -277,7 +279,15 @@ export function mountApp(root: HTMLElement) {
   function cancel() {
     runId++; // results of the running scan are ignored from now on
     busy = null;
-    if (lastSource === 'webzjs') eraseKey();
+    if (lastSource === 'webzjs') {
+      // WebZjs sync() cannot be interrupted: it runs in WASM worker threads until it ends.
+      // Reloading the page is the only way to stop those threads and their downloads.
+      // Nothing is lost: the key is erased on cancel anyway and nothing is cached.
+      eraseKey();
+      try { sessionStorage.setItem(CANCEL_FLAG, '1'); } catch { /* storage disabled: no message */ }
+      location.reload();
+      return;
+    }
     render();
     say(t('progress.cancelled'));
     keyInput.focus();
@@ -896,6 +906,13 @@ export function mountApp(root: HTMLElement) {
 
   setLang(getLang());
   render();
+  try {
+    if (sessionStorage.getItem(CANCEL_FLAG)) {
+      sessionStorage.removeItem(CANCEL_FLAG);
+      say(t('progress.cancelled'));
+      keyInput.focus();
+    }
+  } catch { /* storage disabled */ }
 }
 
 /** Chosen currency on top, USD under it (unless USD was chosen). "—" when there is no price for that day. */
