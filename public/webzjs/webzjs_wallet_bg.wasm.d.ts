@@ -118,6 +118,6 @@ export const __externref_table_dealloc: (a: number) => void;
 export const closure1586_externref_shim: (a: number, b: number, c: any) => void;
 export const _dyn_core__ops__function__FnMut_____Output___R_as_wasm_bindgen__closure__WasmClosure___describe__invoke__h75a81337f4210901: (a: number, b: number) => void;
 export const closure1653_externref_shim: (a: number, b: number, c: any) => void;
-export const closure2686_externref_shim: (a: number, b: number, c: any, d: any) => void;
+export const closure2684_externref_shim: (a: number, b: number, c: any, d: any) => void;
 export const __wbindgen_thread_destroy: (a?: number, b?: number, c?: number) => void;
 export const __wbindgen_start: (a: number) => void;

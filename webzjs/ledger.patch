@@ -109,7 +109,7 @@ index 9775e10..7fa0d5a 100644
                  confirmations,
                  status,
 diff --git a/crates/webzjs-wallet/src/bindgen/wallet.rs b/crates/webzjs-wallet/src/bindgen/wallet.rs
-index 599dd8a..eb22522 100644
+index 599dd8a..be2f0e7 100644
 --- a/crates/webzjs-wallet/src/bindgen/wallet.rs
 +++ b/crates/webzjs-wallet/src/bindgen/wallet.rs
 @@ -18,12 +18,15 @@ use zcash_address::ZcashAddress;
@@ -130,10 +130,10 @@ index 599dd8a..eb22522 100644
  
  pub type MemoryWallet<T> = Wallet<MemoryWalletDb<Network>, T>;
  pub type AccountId = <MemoryWalletDb<Network> as WalletRead>::AccountId;
-@@ -95,6 +98,21 @@ pub type NoteRef = <MemoryWalletDb<Network> as InputSource>::NoteRef;
+@@ -94,6 +97,21 @@ pub type NoteRef = <MemoryWalletDb<Network> as InputSource>::NoteRef;
+ /// The full PCZT flow: `pczt_create` → `pczt_sign` → `pczt_prove` → `pczt_send`
  /// ```
  ///
- #[wasm_bindgen]
 +/// Zcash Ledger: one transaction as recovered by `enhance_transactions`.
 +#[derive(Debug, Default, Serialize)]
 +struct EnhancedTx {
@@ -149,9 +149,9 @@ index 599dd8a..eb22522 100644
 +    memos: Vec<String>,
 +}
 +
+ #[wasm_bindgen]
  #[derive(Clone)]
  pub struct WebWallet {
-     inner: MemoryWallet<tonic_web_wasm_client::Client>,
 @@ -607,6 +625,126 @@ impl WebWallet {
          )
      }
