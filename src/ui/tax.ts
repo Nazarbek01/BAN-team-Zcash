@@ -15,7 +15,7 @@ export function taxStatement(
   const report = buildTaxReport(rows, grouping);
   const { periods } = report;
   const section = h('section', { class: 'tax', 'aria-labelledby': 'tax-title' });
-  const title = h('h2', { id: 'tax-title' }, t('tax.title'));
+  const title = h('h2', { id: 'tax-title', class: 'k' }, t('tax.title'));
   if (!periods.length) {
     section.append(title, h('p', { class: 'hint' }, t('tax.none')));
     return section;
@@ -32,7 +32,7 @@ export function taxStatement(
 
   const columns = ['tax.period', 'tax.count', 'income', 'expenses', 'fees', 'tax.net'] as const;
   const head = h('tr', {}, ...columns.map((key, index) =>
-    h('th', { scope: 'col', class: index ? 'num' : '' }, t(key))));
+    h('th', { scope: 'col', class: index ? 'r' : '' }, t(key))));
   const body = h('tbody', {});
   for (const p of periods) {
     const label = grouping === 'month' ? fmtMonth(p.period) : p.period;
@@ -40,8 +40,8 @@ export function taxStatement(
       h('th', { scope: 'row' }, label,
         p.provisionalRates ? h('span', { class: 'badge warn' }, t('price.provisional')) : null,
         p.net == null ? h('span', { class: 'badge warn' }, t('row.partial')) : null),
-      h('td', { class: 'num' }, fmtInt(p.count)),
-      ...[p.income, p.expenses, p.fees, p.net].map(n => h('td', { class: 'num' }, fmtKzt(n))),
+      h('td', { class: 'r' }, fmtInt(p.count)),
+      ...[p.income, p.expenses, p.fees, p.net].map(n => h('td', { class: 'r' }, fmtKzt(n))),
     ));
   }
   const missing = periods.reduce((n, p) => n + p.missingRates, 0);
@@ -58,14 +58,14 @@ export function taxStatement(
       h('div', { class: 'tax-switch', role: 'group', 'aria-label': t('tax.period') },
         toggle('month'), toggle('year')),
     ),
-    h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'tax-title' },
-      h('table', {}, h('thead', {}, head), body)),
+    h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-labelledby': 'tax-title' },
+      h('table', { class: 'plain' }, h('thead', {}, head), body)),
   );
   if (periods.some(p => p.net == null)) {
     const reasons = [t('tax.draft')];
     if (missing) reasons.push(t('tax.missing', { n: plural('row', missing) }));
     if (periods.some(p => p.unknownFees)) reasons.push(t('row.feeUnknown'));
-    section.append(h('p', { class: 'notice', role: 'status' }, reasons.join(' ')));
+    section.append(h('p', { class: 'warn-line', role: 'status' }, reasons.join(' ')));
   }
   const notes = [sample ? t('tax.sample') : t('tax.rates')];
   if (provisional) notes.push(t('price.provisionalNote', { n: plural('tx', provisional) }));
@@ -74,8 +74,8 @@ export function taxStatement(
   section.append(h('div', { class: 'tax-footer' },
     h('p', { class: 'hint' }, notes.join(' ')),
     h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'secondary', onclick: exportCsv }, t('tax.csv')),
-      h('button', { type: 'button', class: 'secondary', onclick: printStatement }, t('tax.pdf')),
+      h('button', { type: 'button', class: 'btn', onclick: exportCsv }, t('tax.csv')),
+      h('button', { type: 'button', class: 'btn', onclick: printStatement }, t('tax.pdf')),
     ),
   ));
   return section;
