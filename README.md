@@ -57,7 +57,7 @@ accountant understands:
 |---|---|---|
 | This website (static files) | nothing: no backend, no analytics | key, addresses, amounts |
 | lightwalletd server (`zjs.zec.rocks`) | your IP; which block range you scanned (≈ wallet birthday); **which txids are yours** (full-tx downloads) | key, amounts, memos, counterparties |
-| Price API (`min-api.cryptocompare.com`) | your IP and that someone asked for ZEC daily prices | anything about your transactions |
+| Price APIs (`api.coingecko.com`, fallback `api.binance.com`) | your IP and that someone asked for ZEC daily prices | anything about your transactions |
 | Your browser storage | cached prices, your manual category changes | the key (never stored) |
 | Anyone you give the CSV | full history with txids and amounts | |
 
@@ -113,7 +113,7 @@ Income **7.55 ZEC**, Expenses **2.35 ZEC**, Fees **0.0007 ZEC**, Net **5.1993 ZE
 - First scan of an old wallet is slow: enter a recent birthday height.
 - The wallet is kept in memory only; reloading the page rescans.
 - Fees are shown only for transactions this wallet paid.
-- USD price is the daily close (UTC) from CryptoCompare, not the exact moment of the tx.
+- USD price is the last quote of the UTC day (CoinGecko, which serves only the last 365 days for free; older dates fall back to Binance, which is blocked in some countries), not the exact moment of the tx.
 - _TODO: NU7 compatibility notes after testing on mainnet._
 
 ## 8. Demo links

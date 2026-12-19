@@ -8,7 +8,7 @@ const CSP = [
   "worker-src 'self' blob:",
   "style-src 'self'",
   "img-src 'self' data:",
-  "connect-src 'self' https://zjs.zec.rocks https://min-api.cryptocompare.com",
+  "connect-src 'self' https://zjs.zec.rocks https://api.coingecko.com https://api.binance.com",
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",
