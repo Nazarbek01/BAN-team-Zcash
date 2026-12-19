@@ -23,11 +23,22 @@ interface HistoryEntry {
   timestamp?: bigint | number | null;
   pool: string;
 }
+/** Summary of one fully decrypted transaction, from our patch. Amounts in zatoshis. */
+export interface EnhancedTx {
+  txid: string;
+  kind: 'received' | 'sent' | 'internal';
+  amount: number | bigint;
+  fee?: number | bigint | null;
+  memo?: string | null;
+}
 interface WebWalletT {
   create_account_view_ufvk(name: string, ufvk: string, birthday?: number): Promise<number>;
   sync(): Promise<void>;
-  /** Added in our fork: download full txs to recover memos, outgoing amounts and fees. */
-  enhance_transactions?: () => Promise<number>;
+  /**
+   * Added in our fork (webzjs/ledger.patch): downloads full txs and decrypts them with
+   * the viewing key. Returns one summary per tx (older builds returned a count).
+   */
+  enhance_transactions?: () => Promise<EnhancedTx[] | number>;
   get_latest_block(): Promise<bigint | number>;
   get_transaction_history(account: number, limit?: number, offset?: number): Promise<{
     transactions: HistoryEntry[] | unknown;
@@ -96,6 +107,23 @@ export function mapEntry(e: HistoryEntry): RawTx {
   };
 }
 
+/**
+ * Compact scanning cannot see memos, payments to others or fees, so it reports a payment
+ * as "received <change>". When the full transaction was decrypted, trust that instead.
+ */
+export function applyEnhanced(tx: RawTx, e: EnhancedTx | undefined): RawTx {
+  if (!e) return { ...tx, complete: false };
+  const fee = num(e.fee ?? null);
+  return {
+    ...tx,
+    kind: e.kind,
+    amountZat: num(e.amount) ?? 0,
+    feeZat: e.kind === 'received' ? null : fee,
+    memo: e.memo && e.memo.trim() ? e.memo : null,
+    complete: true,
+  };
+}
+
 export const webzjsScanner: Scanner = {
   name: 'webzjs',
   async scan(opts: ScanOptions, onProgress: (p: ScanProgress) => void): Promise<RawTx[]> {
@@ -121,12 +149,12 @@ export const webzjsScanner: Scanner = {
       clearInterval(timer);
     }
 
-    let complete = false;
+    let enhanced = new Map<string, EnhancedTx>();
     if (wallet.enhance_transactions) {
       onProgress({ stage: 'enhancing', message: 'Downloading full transactions for memos and fees…' });
       try {
-        await wallet.enhance_transactions();
-        complete = true;
+        const res = await wallet.enhance_transactions();
+        if (Array.isArray(res)) enhanced = new Map(res.map((e) => [e.txid, e]));
       } catch (e) {
         // Still show what compact scanning found; rows are marked incomplete.
         console.warn('Transaction enhancement failed; memos, payments and fees may be missing.', e);
@@ -138,7 +166,7 @@ export const webzjsScanner: Scanner = {
     for (let offset = 0; ; offset += 100) {
       const page = await wallet.get_transaction_history(account, 100, offset);
       const list = (Array.isArray(page.transactions) ? page.transactions : []) as HistoryEntry[];
-      out.push(...list.map((e) => ({ ...mapEntry(e), complete })));
+      out.push(...list.map((e) => applyEnhanced(mapEntry(e), enhanced.get(e.txid))));
       if (!page.has_more || list.length === 0) break;
     }
     onProgress({ stage: 'done', message: `Found ${out.length} transactions`, ratio: 1 });
