@@ -311,7 +311,7 @@ export function mountApp(root: HTMLElement) {
       }, LANG_LABEL[l])));
     return h('header', { class: 'top' },
       h('div', { class: 'brand' },
-        h('span', { class: 'logo', 'aria-hidden': 'true' }, 'ⓩ'),
+        h('img', { class: 'logo', src: '/logo.svg', alt: '', width: '48', height: '48' }),
         h('div', {}, h('h1', {}, 'Zcash Ledger'), h('p', {}, t('brand.tagline'))),
       ),
       switcher,
