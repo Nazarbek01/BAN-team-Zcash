@@ -49,6 +49,14 @@ describe('checkBirthday', () => {
     expect(tip).toBeGreaterThan(3_400_000);
     expect(tip).toBeLessThan(3_800_000);
   });
+  it('accepts recent post-NU7 birthdays (25 s blocks)', () => {
+    const dec19 = Date.UTC(2026, 11, 19, 9) / 1000;
+    expect(checkBirthday('3692000', 'main', dec19)).toMatchObject({ ok: true });
+    expect(checkBirthday('4761683', 'test', dec19)).toMatchObject({ ok: true });
+    expect(Math.abs(estimateHeight('main', dec19) - 3_692_608)).toBeLessThan(500);
+    // pre-NU7: NU6 activation 2 726 400 was on 2024-11-23
+    expect(Math.abs(estimateHeight('main', Date.UTC(2024, 10, 23) / 1000) - 2_726_400)).toBeLessThan(15_000);
+  });
 });
 
 describe('errors', () => {
