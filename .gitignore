@@ -9,5 +9,5 @@ dist/
 secrets/
 .webzjs-build/
 # Obsidian: personal settings and plugins stay on each laptop
-notes/.obsidian/
-notes/.trash/
+.obsidian/
+.trash/
