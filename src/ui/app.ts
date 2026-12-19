@@ -618,12 +618,14 @@ export function mountApp(root: HTMLElement) {
     const cents = (n: number) => Math.round(n * 100) / 100;
     const missing = r.rows.filter(row =>
       (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceKzt == null)).length;
+    const provisional = r.rows.filter(row => row.provisionalPrice && (row.amountZec || row.feeZec)).length;
     return h('div', { class: 'tiles' },
       tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
       tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
       tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
       tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
       missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
+      provisional ? h('p', { class: 'hint span' }, t('price.provisionalNote', { n: plural('tx', provisional) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
   }
@@ -681,6 +683,7 @@ export function mountApp(root: HTMLElement) {
         h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
       h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd),
+        row.provisionalPrice ? h('div', {}, h('span', { class: 'badge warn' }, t('price.provisional'))) : null,
         row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
           ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate'))) : null),
       h('td', { class: 'num mono muted' },

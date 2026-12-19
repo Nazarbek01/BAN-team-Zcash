@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_TXS } from '../chain/mock';
 import { ImportScanner } from '../chain/import';
 import { toCsv } from './csv';
-import { fetchDailyPrices, KZT } from './prices';
+import { fetchDailyPrices, KZT, PROVISIONAL } from './prices';
+import { buildTaxReport, toTaxCsv } from './tax';
 import { buildReport } from './report';
 
 const day = '2026-10-03';
@@ -11,6 +12,29 @@ const snapshot = { days: { [day]: { usd: 101, kzt: 50500 } } };
 afterEach(() => vi.unstubAllGlobals());
 
 describe('daily prices', () => {
+  it('keeps an open candle provisional across storage, journal and tax CSV, then replaces it with the close', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key),
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ days: { [day]: { usd: 101, kzt: 50500, provisional: true } } }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json(snapshot)));
+    for (let i = 0; i < 2; i++) {
+      const prices = await fetchDailyPrices();
+      expect(prices[PROVISIONAL]?.has(day)).toBe(true);
+      const report = buildReport([{ ...SAMPLE_TXS[0], complete: true }], prices);
+      expect(report.rows[0]).toMatchObject({ amountKzt: 126250, provisionalPrice: true });
+      expect(toCsv(report)).toMatch(/,confirmed,true,true\r\n/);
+      const tax = buildTaxReport(report.rows, 'month');
+      expect(tax.periods[0]).toMatchObject({ net: 126250, provisionalRates: 1 });
+      expect(toTaxCsv(tax, 'ru')).toContain(';1\r\n');
+    }
+    const prices = await fetchDailyPrices();
+    expect(prices[PROVISIONAL]?.has(day)).toBe(false);
+  });
   it('requests one fixed same-origin URL regardless of wallet dates', async () => {
     const request = vi.fn(async (_url: string) => Response.json(snapshot));
     vi.stubGlobal('fetch', request);

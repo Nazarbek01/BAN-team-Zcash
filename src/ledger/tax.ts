@@ -15,6 +15,7 @@ export interface TaxPeriod {
   unknownFees: number;
   incomplete: number;
   referenceRates: number;
+  provisionalRates: number;
 }
 
 export interface TaxReport {
@@ -51,6 +52,7 @@ function summarize(period: string, rows: PricedRow[]): TaxPeriod {
     income, expenses, fees, net, incomplete, unknownFees,
     missingRates: valued.filter(r => r.priceKzt == null).length,
     referenceRates: valued.filter(r => r.referenceFx).length,
+    provisionalRates: valued.filter(r => r.provisionalPrice).length,
   };
 }
 
@@ -81,13 +83,13 @@ export function buildTaxReport(rows: PricedRow[], grouping: Grouping): TaxReport
 const headers = {
   ru: ['Год', 'Месяц', 'Первая операция UTC', 'Последняя операция UTC', 'Операции',
     'Доход KZT', 'Расходы KZT', 'Комиссии KZT', 'Итого KZT', 'Неполные строки',
-    'Без курса', 'Комиссия неизвестна', 'Справочный курс', 'Пример'],
+    'Без курса', 'Комиссия неизвестна', 'Справочный курс', 'Пример', 'Предварительный курс'],
   kk: ['Жыл', 'Ай', 'Алғашқы операция UTC', 'Соңғы операция UTC', 'Операциялар',
     'Кіріс KZT', 'Шығыс KZT', 'Комиссия KZT', 'Қорытынды KZT', 'Толық емес жолдар',
-    'Бағам жоқ', 'Комиссия белгісіз', 'Анықтамалық бағам', 'Мысал'],
+    'Бағам жоқ', 'Комиссия белгісіз', 'Анықтамалық бағам', 'Мысал', 'Алдын ала бағам'],
   en: ['Year', 'Month', 'First transaction UTC', 'Last transaction UTC', 'Transactions',
     'Income KZT', 'Expenses KZT', 'Fees KZT', 'Net KZT', 'Incomplete rows',
-    'Missing rates', 'Unknown fees', 'Reference rates', 'Sample'],
+    'Missing rates', 'Unknown fees', 'Reference rates', 'Sample', 'Provisional rates'],
 };
 
 export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample = false): string {
@@ -101,6 +103,7 @@ export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample =
       year, month, row.firstDate, row.lastDate, row.count,
       money(row.income), money(row.expenses), money(row.fees), money(row.net),
       row.incomplete, row.missingRates, row.unknownFees, row.referenceRates, sample ? 'SAMPLE' : '',
+      row.provisionalRates,
     ].join(delimiter));
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n';

@@ -1,5 +1,5 @@
 import type { Category, LedgerReport, LedgerRow, MonthTotals, RawTx, Totals } from '../types';
-import { KZT, REFERENCE_FX, validPrice, type DailyPrices } from './prices';
+import { KZT, PROVISIONAL, REFERENCE_FX, validPrice, type DailyPrices } from './prices';
 
 export const ZAT_PER_ZEC = 100_000_000;
 export const zatToZec = (zat: number): number => zat / ZAT_PER_ZEC;
@@ -18,6 +18,7 @@ export interface PricedRow extends LedgerRow {
   /** A missing sender fee on an incoming payment does not affect our books. */
   missingFee: boolean;
   referenceFx: boolean;
+  provisionalPrice: boolean;
 }
 
 export interface PricedReport extends LedgerReport {
@@ -114,6 +115,7 @@ export function buildReport(
       complete: tx.complete,
       missingFee: tx.kind !== 'received' && tx.feeZat == null,
       referenceFx: prices[REFERENCE_FX]?.has(date) ?? false,
+      provisionalPrice: prices[PROVISIONAL]?.has(date) ?? false,
     };
     add(all, row, amount, fee);
     if (date) {

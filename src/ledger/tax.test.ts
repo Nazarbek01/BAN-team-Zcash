@@ -78,7 +78,7 @@ describe('KZT statement', () => {
     const lines = csv.trim().split('\r\n');
     expect(lines).toHaveLength(3);
     const fields = lines[2].split(lang === 'en' ? ',' : ';');
-    expect(fields).toHaveLength(14);
+    expect(fields).toHaveLength(15);
     expect(fields[8]).toBe(lang === 'en' ? '297.00' : '297,00');
     expect(fields[13]).toBe('SAMPLE');
     expect(csv).not.toContain(history[0].txid);

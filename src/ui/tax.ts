@@ -38,6 +38,7 @@ export function taxStatement(
     const label = grouping === 'month' ? fmtMonth(p.period) : p.period;
     body.append(h('tr', {},
       h('th', { scope: 'row' }, label,
+        p.provisionalRates ? h('span', { class: 'badge warn' }, t('price.provisional')) : null,
         p.net == null ? h('span', { class: 'badge warn' }, t('row.partial')) : null),
       h('td', { class: 'num' }, fmtInt(p.count)),
       ...[p.income, p.expenses, p.fees, p.net].map(n => h('td', { class: 'num' }, fmtKzt(n))),
@@ -45,6 +46,7 @@ export function taxStatement(
   }
   const missing = periods.reduce((n, p) => n + p.missingRates, 0);
   const fallback = periods.reduce((n, p) => n + p.referenceRates, 0);
+  const provisional = periods.reduce((n, p) => n + p.provisionalRates, 0);
   const excluded = report.pending + report.undated;
   const exportCsv = () => {
     const filename = `zcash-kzt-${sample ? 'SAMPLE-' : ''}${grouping}-${first}-${last}.csv`;
@@ -66,6 +68,7 @@ export function taxStatement(
     section.append(h('p', { class: 'notice', role: 'status' }, reasons.join(' ')));
   }
   const notes = [sample ? t('tax.sample') : t('tax.rates')];
+  if (provisional) notes.push(t('price.provisionalNote', { n: plural('tx', provisional) }));
   if (fallback) notes.push(t('tax.fallback', { n: plural('tx', fallback) }));
   if (excluded) notes.push(t('tax.excluded', { n: plural('tx', excluded) }));
   section.append(h('div', { class: 'tax-footer' },
