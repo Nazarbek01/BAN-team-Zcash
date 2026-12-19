@@ -73,7 +73,12 @@ export class ImportScanner implements Scanner {
 
   async scan(_opts?: ScanOptions, onProgress?: (p: ScanProgress) => void): Promise<RawTx[]> {
     onProgress?.({ stage: 'reading', message: 'Reading transaction file…', ratio: 0 });
-    const json = typeof this.source === 'string' ? this.source : await this.source.text();
+    let json: string;
+    try {
+      json = typeof this.source === 'string' ? this.source : await this.source.text();
+    } catch {
+      throw new Error('Cannot read the selected file. Choose a local JSON file and try again.');
+    }
     const rows = parseTransactions(json);
     onProgress?.({ stage: 'done', message: `Imported ${rows.length} transactions.`, ratio: 1 });
     return rows;

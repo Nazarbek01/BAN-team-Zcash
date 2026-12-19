@@ -28,6 +28,12 @@ describe('JSON import', () => {
     expect(() => parseTransactions('{}')).toThrow(/array/);
   });
 
+  it('handles a file that becomes unavailable after selection', async () => {
+    const file = new Blob();
+    vi.spyOn(file, 'text').mockRejectedValue(new Error('private path'));
+    await expect(new ImportScanner(file).scan()).rejects.toThrow(/^Cannot read the selected file/);
+  });
+
   it('rejects duplicate IDs including case variants', () => {
     const duplicate = { ...example, txid: example.txid.toUpperCase() };
     expect(() => parseTransactions(JSON.stringify([example, duplicate]))).toThrow(/2, txid: duplicate/);
