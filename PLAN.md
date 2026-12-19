@@ -61,7 +61,7 @@
 
 - Стек: Vite + TypeScript без фреймворка, Vitest. Каркас уже собран Claude в соседнем треде (ветка `claude/project-thread-nfppuo`, демо-режим работает), этот план лежит поверх него. D мержит в `main` первым делом.
 - WebZjs: форк [red-dev-inc/WebZjs](https://github.com/red-dev-inc/WebZjs) (NU6.3, пул Ironwood). Собранный WASM коммитим в `public/webzjs/`, остальным Rust не нужен.
-- Прокси lightwalletd: в README WebZjs указан `https://zcash-mainnet.chainsafe.dev`; `zjs.zec.rocks` запасной (не проверен). Прокси должен пропускать CORS-заголовки `x-grpc-web`, `content-type`, `x-user-agent`.
+- Прокси lightwalletd: в коде основной `https://zjs.zec.rocks` (`src/chain/config.ts`), запасной `https://zcash-mainnet.chainsafe.dev` (указан в README WebZjs). Оба проверяем с домена Netlify в 16:00. Прокси должен пропускать CORS-заголовки `x-grpc-web`, `content-type`, `x-user-agent`.
 - Хостинг: **Netlify**, потому что нужны `Cross-Origin-Opener-Policy: same-origin` и `Cross-Origin-Embedder-Policy: require-corp` (SharedArrayBuffer). Заголовки уже в `netlify.toml`, CSP в `vite.config.ts`.
 
 ### Ловушки WebZjs (проверено критиками по исходникам)
