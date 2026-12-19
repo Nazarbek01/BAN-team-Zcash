@@ -18,7 +18,7 @@ const en = {
   'lang.label': 'Interface language',
 
   'intro.title': 'Accountant-ready books from a Zcash viewing key',
-  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the USD value on the day. Export to CSV for your accountant.',
+  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the KZT and USD value on the day. Export to CSV for your accountant.',
 
   'key.label': 'Viewing key (UFVK)',
   'key.what': 'What is a UFVK?',
@@ -78,7 +78,6 @@ const en = {
   'tax.fallback': 'Frankfurter reference rate used for {n}.',
   'tax.sample': 'Sample data · Illustrative rates',
   'tax.net': 'Net after fees',
-  'col.kzt': 'Amount, KZT',
   'err.keyEmpty': 'Paste the viewing key. It starts with uview1 or uviewtest1.',
   'err.keyFormat': 'The key must start with uview1 or uviewtest1.',
   'err.keyIvk': 'This is an incoming viewing key (uivk). It cannot see outgoing payments. Export the full viewing key (uview1…).',
@@ -149,6 +148,9 @@ const en = {
   'col.type': 'Type',
   'col.amount': 'Amount, ZEC',
   'col.usd': 'Amount, USD',
+  'col.fiat': 'Amount, KZT / USD',
+  'col.incomeFiat': 'Income, KZT / USD',
+  'col.expenseFiat': 'Expenses, KZT / USD',
   'col.fee': 'Fee, ZEC',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
@@ -193,7 +195,7 @@ const ru: Dict = {
   'lang.label': 'Язык интерфейса',
 
   'intro.title': 'Бухгалтерский журнал по ключу просмотра Zcash',
-  'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, курс USD на день операции. Выгрузка CSV для бухгалтера.',
+  'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, курс KZT и USD на день операции. Выгрузка CSV для бухгалтера.',
 
   'key.label': 'Ключ просмотра (UFVK)',
   'key.what': 'Что такое UFVK?',
@@ -253,7 +255,6 @@ const ru: Dict = {
   'tax.fallback': 'Для части операций применён справочный курс Frankfurter ({n}).',
   'tax.sample': 'Пример данных · Условные курсы',
   'tax.net': 'Итого за вычетом комиссий',
-  'col.kzt': 'Сумма, KZT',
   'err.keyEmpty': 'Вставьте ключ просмотра. Он начинается с uview1 или uviewtest1.',
   'err.keyFormat': 'Ключ должен начинаться с uview1 или uviewtest1.',
   'err.keyIvk': 'Это ключ только для входящих (uivk), исходящие платежи по нему не видны. Экспортируйте полный ключ просмотра (uview1…).',
@@ -324,6 +325,9 @@ const ru: Dict = {
   'col.type': 'Тип',
   'col.amount': 'Сумма, ZEC',
   'col.usd': 'Сумма, USD',
+  'col.fiat': 'Сумма, KZT / USD',
+  'col.incomeFiat': 'Доход, KZT / USD',
+  'col.expenseFiat': 'Расходы, KZT / USD',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Назначение платежа',
   'col.pool': 'Пул',
@@ -365,7 +369,7 @@ const kk: Dict = {
   'lang.label': 'Интерфейс тілі',
 
   'intro.title': 'Zcash көру кілті бойынша бухгалтерлік журнал',
-  'intro.lead': 'Кіріс, шығыс және комиссия. Қайтарым нақты шығыстан бөлек, мемо төлем мақсаты ретінде, операция күнгі USD бағамы. Бухгалтерге CSV жүктеу.',
+  'intro.lead': 'Кіріс, шығыс және комиссия. Қайтарым нақты шығыстан бөлек, мемо төлем мақсаты ретінде, операция күнгі KZT және USD бағамы. Бухгалтерге CSV жүктеу.',
 
   'key.label': 'Көру кілті (UFVK)',
   'key.what': 'UFVK деген не?',
@@ -425,7 +429,6 @@ const kk: Dict = {
   'tax.fallback': 'Frankfurter анықтамалық бағамы қолданылды ({n}).',
   'tax.sample': 'Үлгі деректер · Шартты бағамдар',
   'tax.net': 'Комиссиядан кейінгі сома',
-  'col.kzt': 'Сома, KZT',
   'err.keyEmpty': 'Көру кілтін қойыңыз. Ол uview1 немесе uviewtest1 деп басталады.',
   'err.keyFormat': 'Кілт uview1 немесе uviewtest1 деп басталуы керек.',
   'err.keyIvk': 'Бұл тек кіріс кілті (uivk), шығыс төлемдер көрінбейді. Толық көру кілтін (uview1…) экспорттаңыз.',
@@ -496,6 +499,9 @@ const kk: Dict = {
   'col.type': 'Түрі',
   'col.amount': 'Сомасы, ZEC',
   'col.usd': 'Сомасы, USD',
+  'col.fiat': 'Сомасы, KZT / USD',
+  'col.incomeFiat': 'Кіріс, KZT / USD',
+  'col.expenseFiat': 'Шығыстар, KZT / USD',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Төлем мақсаты',
   'col.pool': 'Пул',
@@ -605,18 +611,18 @@ export function fmtZec(n: number, signed = false): string {
   return signed ? `+${s}` : s;
 }
 
-export function fmtKzt(n: number | null): string {
-  if (n == null) return '—';
-  return new Intl.NumberFormat(locale(), {
-    style: 'currency', currency: 'KZT', currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  }).format(n);
-}
-
 export function fmtUsd(n: number | null): string {
   if (n == null) return '—';
   return new Intl.NumberFormat(locale(), {
     style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
+  }).format(n);
+}
+
+/** "1 234 567,50 ₸" in ru/kk, "₸1,234,567.50" in en. */
+export function fmtKzt(n: number | null): string {
+  if (n == null) return '—';
+  return new Intl.NumberFormat(locale(), {
+    style: 'currency', currency: 'KZT', currencyDisplay: 'narrowSymbol',
   }).format(n);
 }
 

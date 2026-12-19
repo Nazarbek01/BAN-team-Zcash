@@ -6,7 +6,7 @@ import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
 import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
 import type { Grouping } from '../ledger/tax';
 import type {
-  Category, LedgerReport, Network, RawTx, ScanProgress, Scanner,
+  Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
 import { download, h, icon } from './dom';
 import {
@@ -226,10 +226,8 @@ export function mountApp(root: HTMLElement) {
 
       let prices: DailyPrices = {};
       if (source === 'sample') {
-        // Illustrative USD/KZT for the offline example only.
-        const sampleKzt = Object.fromEntries(Object.entries(SAMPLE_PRICES).map(([date, usd]) => [date, usd * 500]));
-        prices = { ...SAMPLE_PRICES, [KZT]: sampleKzt };
-        for (const tx of txs) tx.complete = true;
+        prices = await samplePrices();
+        for (const tx of txs) tx.complete ??= true;
       } else {
         if (txs.some(x => x.timestamp != null)) {
           onProgress({ stage: 'reading', message: t('progress.prices') });
@@ -602,29 +600,32 @@ export function mountApp(root: HTMLElement) {
     say(t('csv.done', { file: name }));
   }
 
-  function tiles(r: LedgerReport) {
+  function tiles(r: PricedReport) {
     const x = r.totals;
     const tile = (label: Key, zec: number, usd: number, kzt: number, cls: string, sign = '') =>
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        h('span', { class: 'kzt' }, fmtKzt(x.missingKztPrices ? null : kzt)),
-        h('span', { class: 'usd' }, fmtUsd(usd)),
+        h('span', { class: 'fiat kzt' }, fmtKzt(kzt)),
+        h('span', { class: 'fiat' }, fmtUsd(usd)),
       );
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    const missing = r.rows.filter(row =>
+      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceKzt == null)).length;
     return h('div', { class: 'tiles' },
       tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
       tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
       tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
-      tile('net', x.netZec, x.incomeUsd - x.expenseUsd - x.feesUsd, x.incomeKzt - x.expenseKzt - x.feesKzt, 'net'),
-      x.missingPrices ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', x.missingPrices) })) : null,
+      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
+      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
   }
 
   function ledgerTable(r: PricedReport) {
     const cols: [Key, string][] = [
-      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.kzt', 'num'], ['col.usd', 'num'], ['col.fee', 'num'],
-      ['col.memo', ''], ['col.pool', ''], ['col.txid', ''],
+      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
+      ['col.memo', ''], ['col.txid', ''],
     ];
     const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k))));
     const body = h('tbody', {});
@@ -635,10 +636,9 @@ export function mountApp(root: HTMLElement) {
     const foot = h('tr', {},
       h('th', { scope: 'row', colspan: '2' }, t('total.row')),
       h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
-      h('td', { class: 'num' }, fmtKzt(x.missingKztPrices ? null : x.incomeKzt - x.expenseKzt)),
-      h('td', { class: 'num' }, fmtUsd(Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
+      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeKzt - x.expenseKzt) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
       h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
-      h('td', { colspan: '3' }),
+      h('td', { colspan: '2' }),
     );
     return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': t('journal.title') },
       h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
@@ -671,15 +671,15 @@ export function mountApp(root: HTMLElement) {
         row.status === 'pending' ? h('span', { class: 'badge' }, t('row.pending')) : null,
         !row.date && row.status === 'confirmed' ? h('span', { class: 'badge warn' }, t('row.undated')) : null,
         !row.complete ? h('div', {}, h('span', { class: 'badge warn' }, t('row.partial'))) : null),
-      h('td', {}, select),
+      h('td', {}, h('div', { class: 'type-cell' }, select,
+        h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
-      h('td', { class: 'num' }, row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
-        ? h('span', { class: 'badge warn' }, t('row.noRate')) : fmtKzt(row.amountKzt)),
-      h('td', { class: 'num' }, row.amountUsd != null ? fmtUsd(row.amountUsd) : '—'),
+      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd),
+        row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
+          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate'))) : null),
       h('td', { class: 'num mono muted' },
         row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
       h('td', { class: 'memo' }, memoCell(row.memo)),
-      h('td', { class: 'nowrap' }, poolName.includes('.') ? t(poolName as Key) : poolName),
       h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
     );
   }
@@ -697,9 +697,9 @@ export function mountApp(root: HTMLElement) {
     return btn;
   }
 
-  function months(r: LedgerReport) {
+  function months(r: PricedReport) {
     if (!r.byMonth.length) return null;
-    const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeUsd', 'col.expenseZec', 'col.expenseUsd', 'col.feesZec'];
+    const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
     return h('section', { class: 'months', 'aria-labelledby': 'months-title' },
       h('h2', { id: 'months-title' }, t('months.title')),
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
@@ -708,9 +708,9 @@ export function mountApp(root: HTMLElement) {
           h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
             h('th', { scope: 'row' }, fmtMonth(m.month)),
             h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
-            h('td', { class: 'num' }, fmtUsd(m.incomeUsd)),
+            h('td', { class: 'num' }, fiatCell(m.incomeKzt, m.incomeUsd)),
             h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
-            h('td', { class: 'num' }, fmtUsd(m.expenseUsd)),
+            h('td', { class: 'num' }, fiatCell(m.expenseKzt, m.expenseUsd)),
             h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
           ))),
         ),
@@ -720,4 +720,31 @@ export function mountApp(root: HTMLElement) {
 
   setLang(getLang());
   render();
+}
+
+/** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
+function fiatCell(kzt: number | null, usd: number | null): HTMLElement {
+  if (kzt == null && usd == null) return h('span', {}, '—');
+  return h('span', { class: 'fiat-pair' },
+    h('span', {}, kzt != null ? fmtKzt(kzt) : '—'),
+    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
+}
+
+/**
+ * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
+ * of that day from the bundled price snapshot (same origin, so it works without internet access
+ * to third parties). Falls back to a round illustrative rate if the snapshot cannot be read.
+ */
+async function samplePrices(): Promise<DailyPrices> {
+  const usd: PriceTable = { ...SAMPLE_PRICES };
+  let real: DailyPrices = {};
+  try { real = await fetchDailyPrices(0, 0); } catch { /* fallback below */ }
+  const kzt: PriceTable = {};
+  for (const [day, price] of Object.entries(usd)) {
+    const rUsd = real[day];
+    const rKzt = real[KZT]?.[day];
+    const usdKzt = rUsd && rKzt ? rKzt / rUsd : 500;
+    kzt[day] = Math.round(price * usdKzt * 10_000) / 10_000;
+  }
+  return Object.assign(usd, { [KZT]: kzt });
 }
