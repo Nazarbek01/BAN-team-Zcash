@@ -3,7 +3,7 @@ import type { PricedRow } from './report';
 
 const HEADERS = [
   'date', 'type', 'amount_zec', 'fee_zec', 'price_usd', 'amount_usd', 'price_kzt',
-  'amount_kzt', 'memo', 'txid', 'height', 'pool', 'status', 'complete',
+  'amount_kzt', 'memo', 'txid', 'height', 'pool', 'status', 'complete', 'price_provisional',
 ];
 
 export function explorerUrl(txid: string, network: Network): string {
@@ -26,7 +26,7 @@ function csvRow(row: LedgerRow & Partial<PricedRow>): string {
     row.feeKnown === false ? '' : row.feeZec.toFixed(8),
     row.priceUsd?.toFixed(2), row.amountUsd?.toFixed(2),
     row.priceKzt?.toFixed(4), row.amountKzt?.toFixed(2),
-    row.memo, row.txid, row.height, row.pool, row.status, row.complete,
+    row.memo, row.txid, row.height, row.pool, row.status, row.complete, row.provisionalPrice ? true : '',
   ];
   return fields.map((value, i) => csvField(value, HEADERS[i] === 'memo')).join(',');
 }

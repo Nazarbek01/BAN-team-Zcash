@@ -1,6 +1,6 @@
 {
-  "usd": "Kraken ZEC/USD daily close (UTC)",
-  "kzt": "ZEC/USD × same-day USD/KZT via Frankfurter. National Bank of Kazakhstan (NBK) or, where flagged, Frankfurter blended rate.",
+  "usd": "Kraken ZEC/USD daily close (UTC). provisional=true means last trade as of usdAsOf.",
+  "kzt": "ZEC/USD × same-day USD/KZT. National Bank of Kazakhstan via Frankfurter or official NBK RSS; Frankfurter blended rate where flagged.",
   "days": {
     "2024-12-29": {
       "usd": 60.32,
@@ -3064,8 +3064,7 @@
     },
     "2026-12-13": {
       "usd": 721.61,
-      "kzt": 338658.7891,
-      "fxSource": "Frankfurter"
+      "kzt": 338673.2213
     },
     "2026-12-14": {
       "usd": 633.12,
@@ -3086,6 +3085,12 @@
     "2026-12-18": {
       "usd": 674.44,
       "kzt": 313048.0704
+    },
+    "2026-12-19": {
+      "usd": 685.64,
+      "kzt": 317465.0328,
+      "provisional": true,
+      "usdAsOf": "2026-12-19T08:56:04.668Z"
     }
   }
 }

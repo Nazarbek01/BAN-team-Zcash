@@ -1,9 +1,10 @@
 import { getScanner } from '../chain';
+import { ImportScanner, TransactionError } from '../chain/import';
 import { SAMPLE_PRICES } from '../chain/mock';
-import { ImportScanner } from '../chain/import';
 import { toCsv } from '../ledger/csv';
 import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
 import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
+import type { Grouping } from '../ledger/tax';
 import type {
   Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
@@ -12,6 +13,7 @@ import {
   fmtDate, fmtInt, fmtKzt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
+import { taxStatement } from './tax';
 import {
   checkBirthday, checkKey, classifyError, estimateTime, looksLikeSeed, MIN_BIRTHDAY, scrub,
   type FailKind,
@@ -33,7 +35,7 @@ interface Data {
   overrides: Record<string, Category>;
 }
 
-interface Failure { kind: FailKind; detail: string; keyErased: boolean }
+interface Failure { kind: FailKind; detail: string; keyErased: boolean; invalidRow?: TransactionError }
 interface FieldError { key: Key; vars?: Record<string, string | number> }
 
 const CATEGORY_KEY: Record<Category, Key> = { income: 'income', expense: 'expense', transfer: 'transfer.short' };
@@ -54,10 +56,10 @@ export function mountApp(root: HTMLElement) {
   let busy: { pct: number | null; message: string } | null = null;
   let runId = 0;
   let lastSource: Source = 'webzjs';
-  let lastFile: File | null = null;
   let keyVisible = false;
   let keyErasedAfterScan = false;
   const filter = { from: '', to: '' };
+  let grouping: Grouping = 'month';
   const errors: { key?: FieldError; bd?: FieldError } = {};
 
   // ---------- persistent form controls (keep their values across re-renders) ----------
@@ -154,7 +156,7 @@ export function mountApp(root: HTMLElement) {
       showFieldError('key');
       return;
     }
-    if (errors.key && errors.key.key !== 'err.seed') { errors.key = undefined; showFieldError('key'); }
+    if (errors.key) { errors.key = undefined; showFieldError('key'); }
     syncForget();
     updateEstimate();
   });
@@ -173,6 +175,11 @@ export function mountApp(root: HTMLElement) {
   // ---------- actions ----------
   function submit() {
     if (busy) return;
+    // Preserve the explanation when blur has already erased sensitive input.
+    if (!keyPresent() && (errors.key?.key === 'err.keySpend' || errors.key?.key === 'err.seed')) {
+      keyInput.focus();
+      return;
+    }
     const k = validateKey();
     const b = validateBirthday(k.ok ? k.network : keyNetwork());
     if (!k.ok) { keyInput.focus(); return; }
@@ -182,9 +189,9 @@ export function mountApp(root: HTMLElement) {
 
   async function run(source: Source, file?: File) {
     if (busy) return; // B15: a double click never starts two scans
+    toast.textContent = '';
     const id = ++runId;
     lastSource = source;
-    if (file) lastFile = file;
     failure = null;
 
     let scanner: Scanner;
@@ -200,8 +207,8 @@ export function mountApp(root: HTMLElement) {
       birthdayHeight = b.height;
       scanner = getScanner('webzjs');
     } else if (source === 'import') {
-      if (!lastFile) return;
-      scanner = new ImportScanner(lastFile);
+      if (!file) return;
+      scanner = new ImportScanner(file);
     } else {
       scanner = getScanner('sample');
     }
@@ -224,15 +231,15 @@ export function mountApp(root: HTMLElement) {
       let prices: DailyPrices = {};
       if (source === 'sample') {
         prices = await samplePrices();
+        for (const tx of txs) tx.complete ??= true;
       } else {
-        const times = txs.map((x) => x.timestamp).filter((x): x is number => x != null);
-        if (times.length) {
+        if (txs.some(x => x.timestamp != null)) {
           onProgress({ stage: 'reading', message: t('progress.prices') });
-          prices = await fetchDailyPrices(Math.min(...times), Math.max(...times));
+          prices = await fetchDailyPrices();
         }
       }
       if (id !== runId) return;
-      data = { txs, prices, network, source, fileName: lastFile?.name, overrides: {} };
+      data = { txs, prices, network, source, fileName: file?.name, overrides: {} };
       filter.from = '';
       filter.to = '';
       busy = null;
@@ -243,11 +250,12 @@ export function mountApp(root: HTMLElement) {
       ufvk = '';
       if (id !== runId) return;
       const raw = e instanceof Error ? e.message : String(e);
-      const detail = scrub(raw);
-      console.warn('scan failed:', detail); // never the raw error: it may echo the key
+      const kind = source === 'import' ? 'import' : classifyError(raw);
+      // Only our validator produces safe field-level details. A wallet error can echo a key.
+      const detail = e instanceof TransactionError ? scrub(e.message) : '';
       const erased = source === 'webzjs';
       if (erased) eraseKey();
-      failure = { kind: source === 'import' ? 'import' : classifyError(raw), detail, keyErased: erased };
+      failure = { kind, detail, keyErased: erased, invalidRow: e instanceof TransactionError ? e : undefined };
       busy = null;
       view = 'form';
       render();
@@ -274,6 +282,8 @@ export function mountApp(root: HTMLElement) {
   }
 
   function newScan() {
+    toast.textContent = '';
+    errors.key = errors.bd = undefined;
     data = null;
     view = 'form';
     failure = null;
@@ -307,7 +317,7 @@ export function mountApp(root: HTMLElement) {
     const switcher = h('div', { class: 'lang', role: 'group', 'aria-label': t('lang.label') },
       ...LANGS.map((l: Lang) => h('button', {
         type: 'button', class: 'lang-btn', lang: l, 'aria-pressed': String(l === getLang()),
-        onclick: () => { if (l !== getLang()) { setLang(l); render(); } },
+        onclick: () => { if (l !== getLang()) { toast.textContent = ''; setLang(l); render(); } },
       }, LANG_LABEL[l])));
     return h('header', { class: 'top' },
       h('div', { class: 'brand' },
@@ -466,7 +476,8 @@ export function mountApp(root: HTMLElement) {
   function failureCard(f: Failure) {
     return h('section', { class: 'card failure', role: 'alert', 'aria-labelledby': 'fail-title' },
       h('h2', { id: 'fail-title', tabindex: '-1' }, icon('warn'), h('span', {}, t(`fail.title.${f.kind}` as Key))),
-      h('p', {}, t(`fail.do.${f.kind}` as Key)),
+      h('p', {}, f.invalidRow ? t('err.row', { row: f.invalidRow.row, field: f.invalidRow.field })
+        : t(`fail.do.${f.kind}` as Key)),
       f.keyErased ? h('p', { class: 'hint' }, t('fail.keyErased')) : null,
       f.detail ? h('details', { class: 'more' }, h('summary', {}, t('fail.details')), h('pre', { class: 'mono' }, f.detail)) : null,
       h('div', { class: 'form-actions' },
@@ -549,7 +560,10 @@ export function mountApp(root: HTMLElement) {
     if (!data || !reportEl || !toolbarEl) return;
     const d = data;
     const report = periodReport(d);
-    const nIncomplete = report.rows.filter(isIncomplete).length;
+    const nIncomplete = report.rows.filter(r => !r.complete).length;
+    const unknownFees = report.rows.filter(r => r.missingFee).length;
+    const reversed = filter.from && filter.to && filter.from > filter.to;
+    toolbarEl.querySelector('button.primary')!.toggleAttribute('disabled', !report.rows.length);
 
     if (!d.txs.length) {
       reportEl.replaceChildren(emptyState());
@@ -557,13 +571,19 @@ export function mountApp(root: HTMLElement) {
     }
     reportEl.replaceChildren(
       h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
-      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
+      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
+      unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
       tiles(report),
       toolbarEl,
+      report.rows.length ? taxStatement(report.rows, grouping, d.source === 'sample', value => {
+        grouping = value;
+        paintReport();
+        reportEl?.querySelector<HTMLButtonElement>('.tax-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
+      }) : h('span', { hidden: true }),
       h('h2', {}, t('journal.title')),
       report.rows.length
         ? ledgerTable(report)
-        : h('div', { class: 'card empty' }, h('p', {}, t('empty.period'))),
+        : h('div', { class: 'card empty', role: 'status' }, h('p', {}, t(reversed ? 'err.period' : 'empty.period'))),
       months(report) ?? h('span', { hidden: true }),
     );
     if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
@@ -582,7 +602,6 @@ export function mountApp(root: HTMLElement) {
     const report = periodReport(d);
     const day = new Date().toISOString().slice(0, 10);
     const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv' : `zcash-ledger-${day}.csv`;
-    // toCsv already starts with a BOM, so Excel opens UTF-8 memos (Cyrillic, Kazakh) correctly.
     download(name, toCsv(report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
   }
@@ -597,13 +616,16 @@ export function mountApp(root: HTMLElement) {
         h('span', { class: 'fiat' }, fmtUsd(usd)),
       );
     const cents = (n: number) => Math.round(n * 100) / 100;
-    const missing = Math.max(x.missingPrices, x.missingKztPrices);
+    const missing = r.rows.filter(row =>
+      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceKzt == null)).length;
+    const provisional = r.rows.filter(row => row.provisionalPrice && (row.amountZec || row.feeZec)).length;
     return h('div', { class: 'tiles' },
       tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
       tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
       tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
       tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
       missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
+      provisional ? h('p', { class: 'hint span' }, t('price.provisionalNote', { n: plural('tx', provisional) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
   }
@@ -631,7 +653,6 @@ export function mountApp(root: HTMLElement) {
   }
 
   function ledgerRow(row: PricedRow) {
-    const feeUnknown = !row.feeKnown && row.category !== 'income';
     const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
       ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
         h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
@@ -651,16 +672,23 @@ export function mountApp(root: HTMLElement) {
       },
     }, icon('copy'));
 
-    return h('tr', { class: `cat-${row.category} st-${row.status}${isIncomplete(row) ? ' incomplete' : ''}` },
-      h('td', { class: 'nowrap' }, row.date ? fmtDate(row.date) : h('span', { class: 'badge' }, t('row.pending'))),
+    const partial = !row.complete || row.missingFee;
+    return h('tr', { class: `cat-${row.category} st-${row.status}${partial ? ' incomplete' : ''}` },
+      h('td', { class: 'nowrap' },
+        row.date ? fmtDate(row.date) : null,
+        row.status === 'pending' ? h('span', { class: 'badge' }, t('row.pending')) : null,
+        !row.date && row.status === 'confirmed' ? h('span', { class: 'badge warn' }, t('row.undated')) : null,
+        !row.complete ? h('div', {}, h('span', { class: 'badge warn' }, t('row.partial'))) : null),
       h('td', {}, h('div', { class: 'type-cell' }, select,
         h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
-      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd)),
+      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd),
+        row.provisionalPrice ? h('div', {}, h('span', { class: 'badge warn' }, t('price.provisional'))) : null,
+        row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
+          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate'))) : null),
       h('td', { class: 'num mono muted' },
-        feeUnknown ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeZec ? fmtZec(row.feeZec) : '—'),
-      h('td', { class: 'memo' }, memoCell(row.memo),
-        row.complete === false ? h('span', { class: 'badge warn' }, t('row.incomplete')) : null),
+        row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
+      h('td', { class: 'memo' }, memoCell(row.memo)),
       h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
     );
   }
@@ -701,11 +729,6 @@ export function mountApp(root: HTMLElement) {
 
   setLang(getLang());
   render();
-}
-
-/** A row the accountant should double-check: the scanner could not read the full tx, or the fee is unknown. */
-function isIncomplete(row: PricedRow): boolean {
-  return row.complete === false || (!row.feeKnown && row.category !== 'income');
 }
 
 /** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */

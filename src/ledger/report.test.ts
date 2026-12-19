@@ -142,7 +142,7 @@ describe('csv', () => {
     const r = buildReport(SAMPLE_TXS, SAMPLE_PRICES);
     const lines = toCsv(r, 'main').trim().split('\r\n');
     expect(lines).toHaveLength(r.rows.length + 1);
-    expect(lines[0]).toBe('date,type,amount_zec,fee_zec,price_usd,amount_usd,price_kzt,amount_kzt,memo,txid,height,pool,status,complete');
+    expect(lines[0]).toBe('date,type,amount_zec,fee_zec,price_usd,amount_usd,price_kzt,amount_kzt,memo,txid,height,pool,status,complete,price_provisional');
     expect(lines[1]).toContain(',"Invoice #101 - logo design, Kazakh Coffee LLP",');
     expect(lines.at(-1)).toContain(',pending,');
   });
@@ -153,13 +153,13 @@ describe('csv', () => {
     }], { '2026-12-01': 2, [KZT]: { '2026-12-01': 987.6543 } });
     const csv = toCsv(r);
     expect([...new TextEncoder().encode(csv).slice(0, 4)]).toEqual([239, 187, 191, 100]);
-    expect(csv).toContain('\r\n2026-12-01,expense,-0.50000000,0.00000001,2.00,-1.00,987.6543,-493.83,"Төлем, ""A""\r\nB",aa,1,orchard,confirmed,false\r\n');
+    expect(csv).toContain('\r\n2026-12-01,expense,-0.50000000,0.00000001,2.00,-1.00,987.6543,-493.83,"Төлем, ""A""\r\nB",aa,1,orchard,confirmed,false,\r\n');
   });
 
   it('leaves unknown fees, prices and completeness blank and preserves known zero', () => {
     const csv = toCsv(buildReport([tx({}), { ...tx({ feeZat: 0 }), complete: true }], {}));
-    expect(csv).toContain('income,1.00000000,,,,,,,aa,1,orchard,confirmed,\r\n');
-    expect(csv).toContain('income,1.00000000,0.00000000,,,,,,aa,1,orchard,confirmed,true\r\n');
+    expect(csv).toContain('income,1.00000000,,,,,,,aa,1,orchard,confirmed,,\r\n');
+    expect(csv).toContain('income,1.00000000,0.00000000,,,,,,aa,1,orchard,confirmed,true,\r\n');
   });
 
   it.each(['=1+2', '+5', '-5', '@SUM(A1)', '  =1', '\t@cmd'])('treats memo %j as text', (memo) => {
