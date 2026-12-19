@@ -558,3 +558,17 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
 .mock-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); align-items: start; overflow: visible; }
 .mock-strip > .shot, .mock-strip > .mock.phone { max-width: none; min-width: 0; width: 100%; }
 .mock-words { grid-template-columns: repeat(3, 1fr); font-size: 12px; letter-spacing: -1px; }
+
+/* ---------- "How it was counted" under a journal row ---------- */
+.calc-toggle { display: block; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--gold-deep); cursor: pointer; }
+.calc-toggle::after { content: ' ▸'; }
+.calc-toggle[aria-expanded="true"]::after { content: ' ▾'; }
+.calc-toggle:hover { text-decoration: underline; }
+.calc-toggle:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 2px; border-radius: 4px; }
+.calc-tr > td { padding-top: 0; background: var(--paper); }
+.calc-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 32px; padding: 10px 14px; border-left: 3px solid var(--gold); font-size: 14px; max-width: 980px; }
+.calc-row { display: flex; justify-content: space-between; gap: 16px; }
+.calc-row .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calc-sep { grid-column: 1 / -1; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); font-weight: 600; color: var(--ink-2); }
+.calc-body p { grid-column: 1 / -1; margin: 2px 0 0; color: var(--ink-2); white-space: normal; }
+@media print { .calc-toggle, .calc-tr { display: none; } }

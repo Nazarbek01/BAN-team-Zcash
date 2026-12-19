@@ -848,10 +848,64 @@ export function mountApp(root: HTMLElement) {
       h('td', { class: 'num mono muted' },
         row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
       h('td', { class: 'num mono balance' }, fmtZec(row.balanceZec)),
-      h('td', { class: 'memo' }, memoCell(row.memo)),
+      h('td', { class: 'memo' }, memoCell(row.memo), calcToggle(row, currency)),
       h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy),
         row.height != null ? h('div', { class: 'height' }, t('row.height', { n: String(row.height) })) : null),
     );
+  }
+
+  /**
+   * "How it was counted" under a row: what left or reached the wallet versus what goes into the
+   * books, so a judge sees at once that change is not income and the fee is a separate line.
+   */
+  function howCounted(row: PricedRow, currency: Currency): HTMLElement | null {
+    const raw = data?.txs.find((x) => x.txid === row.txid);
+    if (!raw || (row.amountZec === 0 && !row.feeZec && raw.kind !== 'internal')) return null;
+    const line = (label: string, zec: number, cls = '', signed = true) =>
+      h('div', { class: `calc-row ${cls}` }, h('span', {}, label), h('span', { class: 'mono num' }, fmtZec(zec, signed)));
+    const rows: (HTMLElement | null)[] = [];
+    const feeKnown = row.feeKnown && row.feeZec > 0;
+    if (raw.kind === 'received') {
+      rows.push(line(t('calc.arrived'), row.balanceDeltaZec), h('p', {}, t('calc.senderFee')));
+    } else if (raw.kind === 'internal') {
+      rows.push(line(t('calc.moved'), raw.amountZat / 1e8, 'muted', false),
+        feeKnown ? line(t('calc.fee'), -row.feeZec) : null,
+        h('p', {}, t('calc.internal')));
+    } else {
+      rows.push(line(t('calc.left'), row.balanceDeltaZec),
+        h('div', { class: 'calc-sep' }, t('calc.inBooks')),
+        line(t(row.category === 'expense' ? 'calc.expense' : 'calc.booked'), row.amountZec),
+        feeKnown ? line(t('calc.fee'), -row.feeZec) : null,
+        h('p', {}, t('calc.change')),
+        feeKnown ? h('p', {}, t('calc.wallets', { total: fmtZec(row.balanceDeltaZec, true), amount: fmtZec(row.amountZec, true), fee: fmtZec(-row.feeZec, true) })) : null);
+    }
+    if (row.date) {
+      rows.push(h('p', { class: 'muted' }, row.priceUsd != null
+        ? t('calc.rate', { date: fmtDate(row.date), usd: fmtUsd(row.priceUsd), local: currency !== 'USD' && row.priceFiat != null ? ` · ${fmtFiat(row.priceFiat, currency)}` : '' })
+        : t('calc.noRate', { date: fmtDate(row.date) })));
+    }
+    return h('div', { class: 'calc-body' }, ...rows);
+  }
+
+  /** Button in the memo cell that opens the breakdown as a full-width row under the journal row. */
+  function calcToggle(row: PricedRow, currency: Currency): HTMLElement | null {
+    const body = howCounted(row, currency);
+    if (!body) return null;
+    const btn = h('button', { type: 'button', class: 'calc-toggle', 'aria-expanded': 'false' }, t('calc.title')) as HTMLButtonElement;
+    let sub: HTMLElement | null = null;
+    btn.addEventListener('click', () => {
+      const tr = btn.closest('tr');
+      if (!tr) return;
+      if (sub?.isConnected) {
+        sub.remove();
+        btn.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      sub = h('tr', { class: 'calc-tr' }, h('td', { colspan: String(tr.children.length) }, body));
+      tr.after(sub);
+      btn.setAttribute('aria-expanded', 'true');
+    });
+    return btn;
   }
 
   function memoCell(memo: string): Node {
