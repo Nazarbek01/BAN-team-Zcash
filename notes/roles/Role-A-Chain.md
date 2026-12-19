@@ -1,8 +1,8 @@
 # Роль A: Chain / сканер
 
-Назад: [[00-Index]] · Кто: _______ (Claude Opus 5.5) · Ветка: `feat/chain`
+Назад: [[00-Index]] · Кто: Бека (MacBook Air M5) · Ветка: `feat/chain`
 Файлы: `src/chain/webzjs.ts`, `src/chain/index.ts`, `src/chain/config.ts`, `webzjs/ledger.patch`, `scripts/build-webzjs.sh`, `public/webzjs/`.
-Кого брать: того, кто на MacBook Air M5 (инструкция `docs/BUILD-WASM.md`, там же промпт для Claude Code), лучше с опытом Rust.
+Инструкция сборки: `docs/BUILD-WASM.md` (там же промпт для Claude Code).
 
 ## Первое дело (сб)
 1. **13:00**: по коду проверить, знает ли закреплённая версия librustzcash в форке red-dev параметры NU7. Нет → искать новее форк/PR, иначе testnet. Сборка для этого не нужна.

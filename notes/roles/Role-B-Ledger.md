@@ -1,6 +1,6 @@
 # Роль B: Ledger / учёт, импорт, цены (GPT Astra 6.3)
 
-Назад: [[00-Index]] · Кто: _______ (**GPT Astra 6.3**) · Ветка: `feat/ledger`
+Назад: [[00-Index]] · Кто: Ерхан (ASUS ROG Strix, **GPT Astra 6.3**) · Ветка: `feat/ledger`
 Файлы: `src/ledger/**` (`report.ts`, `csv.ts`, `prices.ts`, тесты), `src/chain/import.ts`, `public/prices/`.
 
 Самый независимый модуль: чистые функции и тесты, без WASM и UI. Дай GPT: `AGENTS.md`, `PLAN.md`, этот файл, `notes/Interfaces.md`, `src/types.ts`, `src/chain/mock.ts`, `src/ledger/*`.

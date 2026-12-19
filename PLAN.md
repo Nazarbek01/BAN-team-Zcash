@@ -73,14 +73,14 @@
 
 ## 5. Роли
 
-Впишите имена. **A работает на MacBook Air M5** (инструкция сборки для Mac: `docs/BUILD-WASM.md`), лучше тот, у кого есть опыт с Rust. C на втором MacBook делает запасную сборку. ASUS ROG (Windows) удобнее для B или D.
+Роли распределены по ноутбукам: сборка WASM тяжёлая, поэтому её делают двое на MacBook (Бека основной, Арсен запасной, инструкция `docs/BUILD-WASM.md`). У Назара слабый ноутбук, поэтому у него ничего не компилируется: кошелёк, мерж, деплой через Netlify, README, видео, форма.
 
 | Роль | Кто | AI | Ветка | Владеет файлами |
 |---|---|---|---|---|
-| **A. Chain / сканер** | _______ | Claude Opus 5.5 | `feat/chain` | `src/chain/webzjs.ts`, `src/chain/index.ts` (`getScanner()`), `src/chain/config.ts`, `webzjs/ledger.patch`, `scripts/build-webzjs.sh`, `public/webzjs/` |
-| **B. Ledger / учёт, импорт, цены** | _______ | **GPT Astra 6.3** | `feat/ledger` | `src/ledger/**` (включая `prices.ts`, `csv.ts`), `src/chain/import.ts`, `public/prices/` |
-| **C. UI и демо-режим** | _______ | Claude Opus 5.5 | `feat/ui` | `index.html`, `src/ui/**`, `src/main.ts`, `src/style.css`, `public/demo/` (снимок для демо) |
-| **D. Капитан: кошелёк, интеграция, деплой, сдача** | _______ | Claude Opus 5.5 | `feat/docs` | `README.md`, `docs/**`, `notes/**`, `PLAN.md`, `AGENTS.md`, `CLAUDE.md`, `src/types.ts`, `package.json`, `vite.config.ts` (CSP, COOP/COEP), `.github/`, `netlify.toml`, `fixtures/`, `LICENSE` |
+| **A. Chain / сканер** | **Бека** (MacBook Air M5, мощнее) | Claude Opus 5.5 | `feat/chain` | `src/chain/webzjs.ts`, `src/chain/index.ts` (`getScanner()`), `src/chain/config.ts`, `webzjs/ledger.patch`, `scripts/build-webzjs.sh`, `public/webzjs/` |
+| **B. Ledger / учёт, импорт, цены** | **Ерхан** (ASUS ROG Strix) | **GPT Astra 6.3** | `feat/ledger` | `src/ledger/**` (включая `prices.ts`, `csv.ts`), `src/chain/import.ts`, `public/prices/` |
+| **C. UI и демо-режим** | **Арсен** (MacBook Air M5) | Claude Opus 5.5 | `feat/ui` | `index.html`, `src/ui/**`, `src/main.ts`, `src/style.css`, `public/demo/` (снимок для демо) |
+| **D. Капитан: кошелёк, интеграция, деплой, сдача** | **Назар** (без тяжёлых сборок) | Claude Opus 5.5 | `feat/docs` | `README.md`, `docs/**`, `notes/**`, `PLAN.md`, `AGENTS.md`, `CLAUDE.md`, `src/types.ts`, `package.json`, `vite.config.ts` (CSP, COOP/COEP), `.github/`, `netlify.toml`, `fixtures/`, `LICENSE` |
 
 Почему B у человека с GPT: это самый независимый модуль, чистые функции на mock-данных и тестах, без WASM и без UI.
 
@@ -133,7 +133,7 @@ Ledger (B) только переводит `RawTx` в журнал: катего
 
 | Когда (UTC+5) | Что | Кто |
 |---|---|---|
-| **Сб 12:30** | Решаем, кто A (MacBook Air M5, `docs/BUILD-WASM.md`). D начинает покупку ZEC для тестового кошелька | все |
+| **Сб 12:30** | Бека и Арсен начинают сборку WASM (`docs/BUILD-WASM.md`). D начинает покупку ZEC для тестового кошелька | все |
 | Сб 12:30–14:00 | D мержит каркас, у всех `npm run dev`. A и C начинают сборку WASM параллельно | все |
 | **Сб 13:00** | A проверяет по коду: поддерживает ли закреплённая версия librustzcash параметры NU7. Нет → сразу ищет новее форк или переходим на testnet | A |
 | **Сб 14:00** | **Чекпоинт 1:** `src/types.ts` заморожен (версия §6) | D |

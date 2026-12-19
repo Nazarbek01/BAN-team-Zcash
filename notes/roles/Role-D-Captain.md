@@ -1,7 +1,9 @@
 # Роль D: Капитан (кошелёк, интеграция, деплой, сдача)
 
-Назад: [[00-Index]] · Кто: _______ (Claude Opus 5.5) · Ветка: `feat/docs`
+Назад: [[00-Index]] · Кто: Назар · Ветка: `feat/docs`
 Файлы: `README.md`, `docs/**`, `notes/**`, `PLAN.md`, `AGENTS.md`, `CLAUDE.md`, `src/types.ts`, `package.json`, `vite.config.ts`, `.github/`, `netlify.toml`, `fixtures/`, `LICENSE`.
+
+Ноутбук слабый, поэтому ничего не компилируем локально: деплой собирает Netlify, сборку WASM делают Бека и Арсен.
 
 ## Первое дело (сб)
 1. **12:30**: начать покупку ZEC (~0.2) для нового тестового кошелька. Не пришёл к 15:00 → testnet faucet.
