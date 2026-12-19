@@ -71,7 +71,7 @@ describe('KZT statement', () => {
     expect(buildTaxReport(rows, 'year').periods[0]).toMatchObject({ net: 0, missingRates: 0 });
   });
 
-  it.each(['ru','en','kk'] as const)('exports numeric fields and no wallet identifiers in %s', (lang) => {
+  it.each(['ru','en'] as const)('exports numeric fields and no wallet identifiers in %s', (lang) => {
     const { rows } = buildReport(history, prices, {}, 'KZT');
     const csv = toTaxCsv(buildTaxReport(rows, 'year'), lang, true);
     expect(csv.charCodeAt(0)).toBe(0xfeff);

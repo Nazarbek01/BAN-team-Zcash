@@ -1,16 +1,13 @@
 /**
- * All interface strings in ru / en / kk. No UI text lives anywhere else.
- * Kazakh (kk) is a draft: it needs a check by a native speaker before the demo.
+ * All interface strings in ru / en. No UI text lives anywhere else.
  * Terms that stay untranslated: UFVK, ZEC, txid, CSV, JSON, Orchard, Sapling.
  * Placeholders: {name} is replaced by vars passed to t().
  */
 
-export type Lang = 'ru' | 'en' | 'kk';
-export const LANGS: Lang[] = ['ru', 'en', 'kk'];
-export const LANG_LABEL: Record<Lang, string> = { ru: 'RU', en: 'EN', kk: 'ҚАЗ' };
-// Numbers for kk use ru-RU: same separators as in Kazakhstan ("1 234,50"), and some browsers
-// ship incomplete kk-KZ data. Kazakh dates are formatted by hand below.
-const LOCALE: Record<Lang, string> = { ru: 'ru-RU', en: 'en-US', kk: 'ru-RU' };
+export type Lang = 'ru' | 'en';
+export const LANGS: Lang[] = ['ru', 'en'];
+export const LANG_LABEL: Record<Lang, string> = { ru: 'RU', en: 'EN' };
+const LOCALE: Record<Lang, string> = { ru: 'ru-RU', en: 'en-US' };
 
 const en = {
   'meta.title': 'Zcash Ledger: books from a viewing key',
@@ -190,7 +187,6 @@ const en = {
   'foot.source': 'Source code',
   'foot.commit': 'commit {sha}',
   'foot.local': 'Runs entirely in your browser. Built at Zcash Build Weekend 2026.',
-  'kk.draft': '',
   'tax.ratesUsd': 'Kraken daily ZEC/USD close.',
   'tax.ratesFx': 'Kraken daily ZEC/USD close × USD/{cur} reference rate of the same day (Frankfurter, central bank data). Weekends use the last published rate.',
   'cur.label': 'Currency',
@@ -379,200 +375,13 @@ const ru: Dict = {
   'foot.source': 'Исходный код',
   'foot.commit': 'коммит {sha}',
   'foot.local': 'Работает целиком в вашем браузере. Сделано на Zcash Build Weekend 2026.',
-  'kk.draft': '',
   'tax.ratesUsd': 'Дневная цена закрытия ZEC/USD на Kraken.',
   'tax.ratesFx': 'Дневная цена ZEC/USD на Kraken × справочный курс USD/{cur} того же дня (Frankfurter, данные центробанков). В выходные берётся последний опубликованный курс.',
   'cur.label': 'Валюта',
   'cur.hint': 'Сумма каждой операции по курсу её дня. Выбор запоминается в браузере.',
 };
 
-// DRAFT: Kazakh strings need a native speaker check.
-const kk: Dict = {
-  'meta.title': 'Zcash Ledger: көру кілті бойынша есеп',
-  'brand.tagline': 'Shielded ZEC үшін жеке бухгалтерия',
-  'lang.label': 'Интерфейс тілі',
-
-  'intro.eyebrow': 'Zcash shielded әмияндары үшін',
-  'intro.chip.any': 'Кез келген Zcash әмияны',
-  'intro.chip.ufvk': 'Unified viewing key',
-  'intro.title': 'Zcash көру кілті бойынша бухгалтерлік журнал',
-  'intro.lead': 'Кіріс, шығыс және комиссия. Қайтарым нақты шығыстан бөлек, мемо төлем мақсаты ретінде, операция күнгі KZT және USD бағамы. Бухгалтерге CSV жүктеу.',
-
-  'key.label': 'Көру кілті (UFVK)',
-  'key.what': 'UFVK деген не?',
-  'key.whatText': 'Unified Full Viewing Key әмиянның бір шотының барлық кіріс және шығыс төлемдерін көрсетеді, бірақ ақша жұмсай алмайды. Zashi немесе Ywallet ішінен «Көру кілтін экспорттау» бөлімін іздеңіз.',
-  'key.placeholder': 'uview1…',
-  'key.show': 'Көрсету',
-  'key.hide': 'Жасыру',
-  'key.showAria': 'Кілтті көрсету',
-  'key.hideAria': 'Кілтті жасыру',
-  'key.hint': 'uview1 (mainnet) немесе uviewtest1 (testnet) деп басталады. Тарихты көреді, бірақ жұмсай алмайды. Seed-фразаны ешқашан енгізбеңіз.',
-  'privacy.line': 'Кілт құрылғыдан шықпайды.',
-  'privacy.how': 'Бұл қалай жұмыс істейді',
-  'privacy.browser': 'Сіздің браузеріңіз',
-  'privacy.browserText': 'Кілтті жадта ұстайды, блоктарды жүктеп, осында шифрын ашады. Ештеңе сақтамайды.',
-  'privacy.server': 'Блок сервері (lightwalletd)',
-  'privacy.serverText': 'Блоктарды береді. IP мекенжайыңызды, birthday биіктігін және қай транзакцияларды толық жүктейтінімізді көреді. Кілт пен сомаларды көрмейді.',
-  'privacy.prices': 'Күндік бағамдар',
-  'privacy.pricesText': 'Браузер сайттан барлық күнге ортақ USD және KZT бағамдарының файлын жүктейді.',
-  'privacy.more': 'Толық қауіп моделі README ішінде',
-  'forget.button': 'Кілтті ұмыту',
-  'forget.done': 'Кілт бетбелгі жадынан өшірілді.',
-
-  'birthday.label': 'Әмиян құрылған блок биіктігі (birthday)',
-  'birthday.hint': 'Әмиян құрылған кездегі блок биіктігі. Сканерлеу осыдан басталады. Мысал: 2800000.',
-  'birthday.how': 'Қалай білуге болады?',
-  'birthday.howText': 'Әмиян оны көру кілтінің жанында немесе сақтық көшірме деректерінде көрсетеді. Сенімді болмасаңыз, ертерек биіктікті енгізіңіз: сканерлеу ұзағырақ, бірақ ештеңе жіберілмейді. Тым кеш биіктік ескі төлемдерді жасырады.',
-  'birthday.estimate': 'Шамамен {date}; осы күнге дейінгі операциялар журналға кірмейді.',
-
-  'sample.button': 'Үлгімен көрсету',
-  'scan.button': 'Сканерлеу',
-  'scan.busy': 'Сканерлеп жатыр…',
-  'scan.busyPct': 'Сканерлеп жатыр… {pct}%',
-  'import.button': 'JSON файлын жүктеу',
-  'import.hint': 'Кілт жоқ па? RawTx JSON экспортын жүктеңіз (форматы README ішінде).',
-
-  'err.prefix': 'Қате:',
-  'err.keyChars': 'Кілтте жарамсыз таңбалар бар немесе бас және кіші әріптер араласқан. Әмияннан UFVK кілтін толық көшіріңіз.',
-  'err.row': '{row}-жолдағы «{field}» өрісін тексеріңіз. Файлды түзетіп, қайта таңдаңыз.',
-  'err.period': 'Аяқталу күні басталу күнінен ерте болмауы керек.',
-  'row.partial': 'Дерек толық емес',
-  'row.undated': 'Күні белгісіз',
-  'row.noRate': '{cur} бағамы жоқ',
-  'totals.partial': 'Толық емес деректер ({n}). Сома немесе төлем мақсаты болмауы мүмкін. Қайта сканерлеңіз немесе файлды тексеріңіз.',
-  'tax.title': 'Салық есебі, {cur}',
-  'tax.month': 'Айлар бойынша',
-  'tax.year': 'Жылдар бойынша',
-  'tax.period': 'Кезең',
-  'tax.count': 'Операциялар',
-  'tax.csv': 'Excel',
-  'tax.pdf': 'Басып шығару / PDF',
-  'tax.range': 'Расталған операциялар · {dates} UTC',
-  'tax.excluded': 'Күні жоқ немесе расталмаған операциялар есепке алынбады ({n}).',
-  'tax.missing': '{cur} бағамы жоқ ({n}). Бағам файлын жаңартып, есепті қайта ашыңыз.',
-  'tax.draft': 'Дерек толық емес. Сызықша есептеуге дерек жетіспейтінін көрсетеді.',
-  'tax.none': 'Есепке күні көрсетілген расталған операциялар қажет.',
-  'tax.rates': 'Kraken күндік бағасы × Қазақстан Ұлттық Банкінің USD/KZT бағамы (ресми дереккөз немесе Frankfurter).',
-  'price.provisional': 'Алдын ала бағам',
-  'price.provisionalNote': 'Алдын ала бағам ({n}). Есептеу ZEC жабылмаған күндік шамының бағасына негізделген. Бағам файлы жаңартылғаннан кейін есепті жаңартыңыз.',
-  'tax.fallback': 'Frankfurter анықтамалық бағамы қолданылды ({n}).',
-  'tax.sample': 'Үлгі деректер · Шартты бағамдар.',
-  'tax.net': 'Комиссиядан кейінгі сома',
-  'err.keyEmpty': 'Көру кілтін қойыңыз. Ол uview1 немесе uviewtest1 деп басталады.',
-  'err.keyFormat': 'Кілт uview1 немесе uviewtest1 деп басталуы керек.',
-  'err.keyIvk': 'Бұл тек кіріс кілті (uivk), шығыс төлемдер көрінбейді. Толық көру кілтін (uview1…) экспорттаңыз.',
-  'err.keySapling': 'Бұл ескі Sapling кілті (zxview…). Әмияннан біртұтас көру кілтін (uview1…) экспорттаңыз.',
-  'err.keySpend': 'Бұл жұмсау кілтіне ұқсайды. Оны ешқашан қоймаңыз. Көру кілті (uview1…) керек.',
-  'err.keyShort': 'Кілт қысқартылған сияқты. Оны толық қайта көшіріңіз.',
-  'err.seed': 'Бұл seed-фразаға ұқсайды. Өрісті тазаладық. Seed-фразаны сайттарға ешқашан енгізбеңіз.',
-  'err.bdEmpty': 'Әмиян құрылған биіктікті енгізіңіз, мысалы 2800000.',
-  'err.bdNumber': 'Биіктік блоктардың бүтін саны болуы керек, мысалы 2800000.',
-  'err.bdLow': 'Биіктік 419200-ден кем болмайды (Sapling shielded төлемдерінің басы).',
-  'err.bdHigh': 'Мұндай блок әлі жоқ. Қазір желі шамамен {tip} биіктігінде.',
-
-  'progress.title': 'Блокчейнді браузеріңізде сканерлеп жатырмыз',
-  'progress.long': 'Бұл бірнеше минутқа созылуы мүмкін. Бетбелгіні жаппай, басқа іспен айналыса беріңіз.',
-  'progress.cancel': 'Болдырмау',
-  'progress.cancelled': 'Күту тоқтатылды. Әмиянды сканерлеу фондық режимде жалғасуы мүмкін.',
-  'progress.prices': 'USD және KZT бағамдары жүктелуде…',
-
-  'fail.title.network': 'Блок сервері жауап бермейді',
-  'fail.do.network': 'Интернетті тексеріп, «Қайталау» түймесін басыңыз. Көмектеспесе, ашық сервер қолжетімсіз болуы мүмкін: үлгі деректерді қараңыз.',
-  'fail.title.wasm': 'Бұл сайтта сканер әлі орнатылмаған',
-  'fail.do.wasm': 'Үлгі деректерді қараңыз немесе JSON файлын жүктеңіз.',
-  'fail.title.isolation': 'Браузер сканерді бұғаттады',
-  'fail.do.isolation': 'Сайтты README ішіндегі сілтеме арқылы ашып (оған арнайы қауіпсіздік тақырыптары керек), қайталап көріңіз.',
-  'fail.title.key': 'Әмиян бұл кілтті қабылдамады',
-  'fail.do.key': 'Бұл дұрыс желінің толық көру кілті екенін тексеріп, оны толық қайта көшіріңіз.',
-  'fail.title.import': 'Файлды оқу мүмкін болмады',
-  'fail.do.import': 'Әмиян операцияларының тізімі бар UTF-8 кодтауындағы JSON файлын таңдаңыз.',
-  'fail.title.generic': 'Сканерлеу кезінде бірдеңе дұрыс болмады',
-  'fail.do.generic': '«Қайталау» түймесін басыңыз. Қайталанса, үлгі деректерді қарап, не болғанын бізге жазыңыз.',
-  'fail.keyErased': 'Қауіпсіздік үшін кілт өрістен өшірілді: қайталау алдында оны қайта қойыңыз.',
-  'fail.details': 'Техникалық мәліметтер',
-  'fail.retry': 'Қайталау',
-
-  'res.source.sample': 'Дереккөз: үлгі деректер',
-  'res.source.webzjs': 'Дереккөз: блокчейнді сканерлеу ({net})',
-  'res.source.import': 'Дереккөз: {file} файлы',
-  'res.keyErased': 'Сканерлеуден кейін кілт жадтан өшірілді.',
-  'res.new': 'Жаңа сканерлеу',
-  'net.main': 'mainnet',
-  'net.test': 'testnet',
-  'sample.banner': 'Үлгі деректер · Sample data',
-  'sample.bannerText': 'Ойдан шығарылған дизайн студиясы, бағамдар мысал үшін. Өз операцияларыңызды көру үшін нақты көру кілтін қойыңыз.',
-
-  'totals.title': 'Кезең қорытындысы',
-  'income': 'Кіріс',
-  'expense': 'Шығыс',
-  'expenses': 'Шығыстар',
-  'fee': 'Комиссия',
-  'fees': 'Комиссиялар',
-  'transfer': 'Ішкі аударым',
-  'transfer.short': 'Ішкі',
-  'net': 'Нәтиже',
-  'totals.missing': 'USD немесе {cur} бағамы жоқ ({n}). Әр валютаның қорытындысына бағамы белгілі операциялар ғана кіреді.',
-  'totals.incomplete': 'Комиссия белгісіз ({n}). Белгіленген операцияларды әмиянмен салыстырыңыз.',
-  'totals.transfers': 'Ішкі аударымдар (қайтарым, shielding): {n}, кіріс немесе шығыс болып саналмайды.',
-
-  'filter.legend': 'Кезең',
-  'filter.from': 'Бастап',
-  'filter.to': 'Дейін',
-  'filter.reset': 'Кезеңді тазалау',
-  'csv.button': 'CSV',
-  'csv.warn': 'Файлда txid бар. Оны тек бухгалтермен бөлісіңіз.',
-  'csv.done': 'CSV жүктелді: {file}',
-  'export.label': 'Жүктеу',
-  'xlsx.button': 'Excel',
-  'xlsx.done': 'Excel файлы жүктелді: {file}',
-
-  'journal.title': 'Операциялар журналы',
-  'col.date': 'Күні',
-  'col.type': 'Түрі',
-  'col.amount': 'Сомасы, ZEC',
-  'col.usd': 'Сомасы, USD',
-  'col.fiat': 'Сомасы, {cur}',
-  'col.incomeFiat': 'Кіріс, {cur}',
-  'col.expenseFiat': 'Шығыстар, {cur}',
-  'col.fee': 'Комиссия, ZEC',
-  'col.memo': 'Төлем мақсаты',
-  'col.pool': 'Пул',
-  'col.balance': 'Қалдық, ZEC',
-  'col.txid': 'txid',
-  'row.pending': 'күтуде',
-  'row.noMemo': 'мемо жоқ',
-  'row.feeUnknown': 'комиссия белгісіз',
-  'row.typeAria': 'Осы операцияның түрі',
-  'row.copy': 'txid көшіру',
-  'row.copied': 'txid көшірілді',
-  'total.row': 'Кезең бойынша барлығы',
-  'pool.mixed': 'аралас',
-  'pool.unknown': 'белгісіз',
-
-  'empty.title': 'Операциялар табылмады',
-  'empty.why': 'Көбіне birthday әмиянның алғашқы операциясынан кеш көрсетілген немесе кілт басқа желіге тиесілі.',
-  'empty.action': 'Birthday өзгерту',
-  'empty.period': 'Бұл кезеңде операциялар жоқ.',
-
-  'months.title': 'Айлар бойынша',
-  'col.month': 'Ай',
-  'col.incomeZec': 'Кіріс, ZEC',
-  'col.incomeUsd': 'Кіріс, USD',
-  'col.expenseZec': 'Шығыстар, ZEC',
-  'col.expenseUsd': 'Шығыстар, USD',
-  'col.feesZec': 'Комиссиялар, ZEC',
-
-  'foot.source': 'Бастапқы код',
-  'foot.commit': 'коммит {sha}',
-  'foot.local': 'Толығымен браузеріңізде жұмыс істейді. Zcash Build Weekend 2026 кезінде жасалды.',
-  'kk.draft': 'Қазақша аударма: жоба нұсқасы',
-  'tax.ratesUsd': 'Дневная цена закрытия ZEC/USD на Kraken.',
-  'tax.ratesFx': 'Дневная цена ZEC/USD на Kraken × справочный курс USD/{cur} того же дня (Frankfurter, данные центробанков). В выходные берётся последний опубликованный курс.',
-  'cur.label': 'Валюта',
-  'cur.hint': 'Сумма каждой операции по курсу её дня. Выбор запоминается в браузере.',
-};
-
-const DICTS: Record<Lang, Dict> = { en, ru, kk };
+const DICTS: Record<Lang, Dict> = { en, ru };
 
 /** Plural nouns for counts ("5 операций"). */
 const PLURALS: Record<Lang, Record<'tx' | 'row', Plural>> = {
@@ -583,10 +392,6 @@ const PLURALS: Record<Lang, Record<'tx' | 'row', Plural>> = {
   ru: {
     tx: { one: '{n} операция', few: '{n} операции', many: '{n} операций', other: '{n} операции' },
     row: { one: '{n} строка', few: '{n} строки', many: '{n} строк', other: '{n} строки' },
-  },
-  kk: {
-    tx: { one: '{n} операция', other: '{n} операция' },
-    row: { one: '{n} жол', other: '{n} жол' },
   },
 };
 
@@ -600,17 +405,12 @@ function initialLang(): Lang {
   } catch { /* storage disabled */ }
   const nav = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase();
   if (nav.startsWith('ru')) return 'ru';
-  if (nav.startsWith('kk')) return 'kk';
   return 'en';
 }
 
 export const getLang = (): Lang => current;
 
 export const locale = (): string => LOCALE[current];
-
-// Kazakh dates are formatted by hand ("2026 ж. 19 жел."), so they look the same in every browser.
-const KK_MONTHS_SHORT = ['қаң.', 'ақп.', 'нау.', 'сәу.', 'мам.', 'мау.', 'шіл.', 'там.', 'қыр.', 'қаз.', 'қар.', 'жел.'];
-const KK_MONTHS = ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'];
 
 export function setLang(lang: Lang) {
   current = lang;
@@ -668,7 +468,6 @@ export const fmtKzt = (n: number | null): string => fmtFiat(n, 'KZT');
 export function fmtDate(isoDay: string): string {
   if (!isoDay) return '';
   const d = new Date(`${isoDay}T00:00:00Z`);
-  if (current === 'kk') return `${d.getUTCFullYear()} ж. ${d.getUTCDate()} ${KK_MONTHS_SHORT[d.getUTCMonth()]}`;
   const out = new Intl.DateTimeFormat(locale(), {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   }).format(d);
@@ -678,6 +477,5 @@ export function fmtDate(isoDay: string): string {
 /** "2026-12" → "дек. 2026 г." / "Dec 2026". */
 export function fmtMonth(ym: string): string {
   const d = new Date(`${ym}-01T00:00:00Z`);
-  if (current === 'kk') return `${d.getUTCFullYear()} ж. ${KK_MONTHS[d.getUTCMonth()]}`;
   return new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
 }

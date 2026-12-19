@@ -338,7 +338,6 @@ export function mountApp(root: HTMLElement) {
         COMMIT ? ` · ${t('foot.commit', { sha: COMMIT.slice(0, 7) })}` : '',
         ' · ', t('foot.local'),
       ),
-      getLang() === 'kk' ? h('p', {}, t('kk.draft')) : null,
     );
   }
 
