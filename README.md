@@ -6,6 +6,9 @@ payment) and export it to CSV. Everything runs in your browser: the key never le
 
 Built at **Zcash Build Weekend 2026** (track: Payments, Finance & Commerce).
 
+> **Команде:** скачайте [Obsidian](https://obsidian.md/download) и подключите заметки хакатона
+> (роли, статус, чеклист) по инструкции [Team-Setup](https://github.com/Nazarbek01/BAN-team-Zcash/blob/notes/notes/Team-Setup.md).
+
 > Live demo: _TODO link_ · Video: _TODO link_
 
 ---
