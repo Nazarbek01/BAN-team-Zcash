@@ -212,8 +212,9 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
   background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 16px center;
 }
 .currency select:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 1px; }
-.export { margin-left: auto; }
-.export .tool-row button { min-width: 96px; }
+.export { margin-left: auto; width: min-content; min-width: 260px; }
+.export .tool-row { flex-wrap: nowrap; }
+.export .tool-row button { flex: 1 1 0; height: var(--control); min-height: 0; min-width: 0; padding: 0 20px; border-radius: var(--radius-s); }
 
 /* ---------- tables ---------- */
 .table-wrap {
