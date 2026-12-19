@@ -116,7 +116,7 @@ export function checkBirthday(raw: string, network: Network, now = Date.now() / 
 
 // ---------- scan errors ----------
 
-export type FailKind = 'network' | 'wasm' | 'isolation' | 'key' | 'import' | 'generic';
+export type FailKind = 'network' | 'wasm' | 'isolation' | 'key' | 'birthday' | 'import' | 'generic';
 
 /** A failed dynamic import or fetch of the WASM bundle: the network, not a missing build. */
 const FETCH_FAIL = /failed to fetch|networkerror|network error|load failed|importing a module script failed|error loading dynamically imported module/;
@@ -130,6 +130,8 @@ export function classifyError(message: string, ctx: { cause?: string; online?: b
   const cause = (ctx.cause ?? '').toLowerCase();
   if (m.includes('cross-origin isolated') || m.includes('sharedarraybuffer')) return 'isolation';
   if (ctx.online === false) return 'network';
+  // Checked first: the chain can answer "birthday above the tip" through gRPC, which is not a network fault.
+  if (/birthday height .*above|above the current chain|birthday.*(too high|in the future)/.test(m)) return 'birthday';
   if (m.includes('wasm is not installed') || m.includes('public/webzjs')) return FETCH_FAIL.test(cause) ? 'network' : 'wasm';
   if (/failed to fetch|networkerror|network error|load failed|timeout|timed out|unavailable|grpc|status code 5\d\d|\b50[234]\b/.test(m)) return 'network';
   if (/ufvk|viewing key|invalid key|bech32|network mismatch|wrong network|hrp/.test(m)) return 'key';

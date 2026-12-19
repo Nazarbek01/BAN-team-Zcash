@@ -1,5 +1,5 @@
-import type { Category, LedgerReport, LedgerRow, MonthTotals, RawTx, Totals } from '../types';
-import { KZT, PROVISIONAL, REFERENCE_FX, validPrice, type DailyPrices } from './prices';
+import type { Category, Currency, LedgerReport, LedgerRow, MonthTotals, RawTx, Totals } from '../types';
+import { FIAT, PROVISIONAL, REFERENCE_FX, validPrice, type DailyPrices } from './prices';
 
 export const ZAT_PER_ZEC = 100_000_000;
 export const zatToZec = (zat: number): number => zat / ZAT_PER_ZEC;
@@ -22,6 +22,8 @@ export interface PricedRow extends LedgerRow {
 }
 
 export interface PricedReport extends LedgerReport {
+  /** Currency of the *Fiat fields. The *Usd fields are always USD. */
+  currency: Currency;
   rows: PricedRow[];
   byMonth: (MonthTotals & Totals)[];
 }
@@ -40,7 +42,7 @@ function emptyTotals() {
   return {
     incomeZat: 0n, expenseZat: 0n, feesZat: 0n, transfersCount: 0,
     incomeUsd: 0, expenseUsd: 0, feesUsd: 0, missingPrices: 0,
-    incomeKzt: 0, expenseKzt: 0, feesKzt: 0, missingKztPrices: 0,
+    incomeFiat: 0, expenseFiat: 0, feesFiat: 0, missingFiatPrices: 0,
   };
 }
 
@@ -50,20 +52,20 @@ function add(t: Accumulator, row: PricedRow, amountZat: number, feeZat: number) 
   if (row.category === 'income') {
     t.incomeZat += BigInt(amountZat);
     t.incomeUsd += Math.round((row.amountUsd ?? 0) * 100);
-    t.incomeKzt += Math.round((row.amountKzt ?? 0) * 100);
+    t.incomeFiat += Math.round((row.amountFiat ?? 0) * 100);
   } else if (row.category === 'expense') {
     t.expenseZat -= BigInt(amountZat);
     t.expenseUsd -= Math.round((row.amountUsd ?? 0) * 100);
-    t.expenseKzt -= Math.round((row.amountKzt ?? 0) * 100);
+    t.expenseFiat -= Math.round((row.amountFiat ?? 0) * 100);
   } else {
     t.transfersCount++;
   }
   t.feesZat += BigInt(feeZat);
   t.feesUsd += Math.round((row.feeUsd ?? 0) * 100);
-  t.feesKzt += Math.round((row.feeKzt ?? 0) * 100);
+  t.feesFiat += Math.round((row.feeFiat ?? 0) * 100);
   if (amountZat || feeZat) {
     if (row.priceUsd == null) t.missingPrices++;
-    if (row.priceKzt == null) t.missingKztPrices++;
+    if (row.priceFiat == null) t.missingFiatPrices++;
   }
 }
 
@@ -75,8 +77,8 @@ function totals(t: Accumulator): Totals {
     netZec: zatToZec(Number(t.incomeZat - t.expenseZat - t.feesZat)),
     transfersCount: t.transfersCount,
     incomeUsd: t.incomeUsd / 100, expenseUsd: t.expenseUsd / 100, feesUsd: t.feesUsd / 100,
-    incomeKzt: t.incomeKzt / 100, expenseKzt: t.expenseKzt / 100, feesKzt: t.feesKzt / 100,
-    missingPrices: t.missingPrices, missingKztPrices: t.missingKztPrices,
+    incomeFiat: t.incomeFiat / 100, expenseFiat: t.expenseFiat / 100, feesFiat: t.feesFiat / 100,
+    missingPrices: t.missingPrices, missingFiatPrices: t.missingFiatPrices,
   };
 }
 
@@ -85,7 +87,9 @@ export function buildReport(
   txs: RawTx[],
   prices: DailyPrices,
   overrides: Record<string, Category> = {},
+  currency: Currency = 'USD',
 ): PricedReport {
+  const fiatTable = currency === 'USD' ? prices[FIAT]?.USD ?? prices : prices[FIAT]?.[currency];
   const live = txs.filter((t) => t.status !== 'expired');
   live.sort((a, b) => Number(a.status === 'pending') - Number(b.status === 'pending')
     || (a.height ?? Infinity) - (b.height ?? Infinity));
@@ -102,19 +106,19 @@ export function buildReport(
     const amount = category === 'income' ? movement : category === 'expense' ? -movement : 0;
     const date = tx.timestamp != null ? utcDate(tx.timestamp) : '';
     const usdPrice = date && prices[date];
-    const kztPrice = date && prices[KZT]?.[date];
+    const fiatPrice = date && fiatTable?.[date];
     const usd = validPrice(usdPrice) ? usdPrice : null;
-    const kzt = validPrice(kztPrice) ? kztPrice : null;
+    const local = validPrice(fiatPrice) ? fiatPrice : null;
     const row: PricedRow = {
       txid: tx.txid, date, timestamp: tx.timestamp, category,
       amountZec: zatToZec(amount), feeZec: zatToZec(fee), feeKnown: tx.feeZat != null,
       balanceDeltaZec: zatToZec(Number(delta)), balanceZec: zatToZec(Number(balance)),
       priceUsd: usd, amountUsd: fiat(amount, usd), feeUsd: fiat(fee, usd),
-      priceKzt: kzt, amountKzt: fiat(amount, kzt), feeKzt: fiat(fee, kzt),
+      priceFiat: local, amountFiat: fiat(amount, local), feeFiat: fiat(fee, local),
       memo: tx.memo ?? '', height: tx.height, pool: tx.pool, status: tx.status,
       complete: tx.complete,
       missingFee: tx.kind !== 'received' && tx.feeZat == null,
-      referenceFx: prices[REFERENCE_FX]?.has(date) ?? false,
+      referenceFx: currency === 'KZT' && (prices[REFERENCE_FX]?.has(date) ?? false),
       provisionalPrice: prices[PROVISIONAL]?.has(date) ?? false,
     };
     add(all, row, amount, fee);
@@ -129,5 +133,5 @@ export function buildReport(
   const byMonth = [...months.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, values]) => ({ month, ...totals(values) }));
-  return { rows, totals: totals(all), byMonth };
+  return { currency, rows, totals: totals(all), byMonth };
 }

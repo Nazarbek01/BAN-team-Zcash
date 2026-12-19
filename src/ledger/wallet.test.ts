@@ -18,7 +18,7 @@ it('reconciles the five Ironwood transactions with each expected wallet balance'
     pool: 'ironwood', status: 'confirmed', timestamp: null, complete: true,
   }));
   const txs = await new ImportScanner(JSON.stringify(input.reverse())).scan();
-  const report = buildReport(txs, {});
+  const report = buildReport(txs, {}, {}, 'KZT');
   expect(report.rows.map(r => r.balanceZec)).toEqual([0.125, 0.09998, 0.08496, 0.09496, 0.09494]);
   expect(report.rows.map(r => r.amountZec)).toEqual([0.125, -0.025, -0.015, 0.01, 0]);
   expect(report.rows.map(r => r.category)).toEqual(['income', 'expense', 'expense', 'income', 'transfer']);

@@ -87,10 +87,10 @@ export interface LedgerRow {
   priceUsd: number | null;
   amountUsd: number | null;
   feeUsd: number | null;
-  /** ZEC/KZT on that UTC day (USD close × NBK USD/KZT), null when unknown. */
-  priceKzt: number | null;
-  amountKzt: number | null;
-  feeKzt: number | null;
+  /** ZEC in the report's chosen currency on that UTC day (USD close × USD/X), null when unknown. */
+  priceFiat: number | null;
+  amountFiat: number | null;
+  feeFiat: number | null;
   /** false when the chain did not tell us the fee (feeZec is then 0, not "free"). */
   feeKnown: boolean;
   /** Copied from RawTx.complete. */
@@ -112,10 +112,10 @@ export interface Totals {
   feesUsd: number;
   /** Rows that had no price (USD totals exclude them). */
   missingPrices: number;
-  incomeKzt: number;
-  expenseKzt: number;
-  feesKzt: number;
-  missingKztPrices: number;
+  incomeFiat: number;
+  expenseFiat: number;
+  feesFiat: number;
+  missingFiatPrices: number;
 }
 
 export interface MonthTotals {
@@ -127,10 +127,13 @@ export interface MonthTotals {
   incomeUsd: number;
   expenseUsd: number;
   feesUsd: number;
-  incomeKzt: number;
-  expenseKzt: number;
-  feesKzt: number;
+  incomeFiat: number;
+  expenseFiat: number;
+  feesFiat: number;
 }
+
+/** Fiat currencies offered for the books. USD is the default. */
+export type Currency = 'USD' | 'EUR' | 'GBP' | 'RUB' | 'KZT' | 'UAH' | 'TRY' | 'INR' | 'BRL' | 'CNY' | 'JPY';
 
 export interface LedgerReport {
   rows: LedgerRow[];

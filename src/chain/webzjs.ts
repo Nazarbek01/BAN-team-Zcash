@@ -64,7 +64,9 @@ async function loadWebZjs(): Promise<WebZjsModule> {
   modPromise ??= (async () => {
     let mod: WebZjsModule;
     try {
-      mod = await import(/* @vite-ignore */ WEBZJS_URL);
+      // Absolute URL: in dev, Vite rewrites '/…' dynamic imports to '?import', which it
+      // refuses for files in public/. An http(s) URL is left alone.
+      mod = await import(/* @vite-ignore */ new URL(WEBZJS_URL, location.origin).href);
     } catch (e) {
       throw new Error(
         'WebZjs WASM is not installed in public/webzjs/. Run scripts/build-webzjs.sh (see README).',
@@ -124,6 +126,37 @@ export function applyEnhanced(tx: RawTx, e: EnhancedTx | undefined): RawTx {
   };
 }
 
+
+/**
+ * Stage of the scan an error came from. WebZjs rejects with plain strings or JsValues whose
+ * text can be technical, so we rethrow a short English message the UI can classify
+ * (see classifyError in src/ui/validate.ts) and keep the original only as `cause`.
+ * The viewing key is never put in the message.
+ */
+export type ScanStage = 'key' | 'tip' | 'sync' | 'history';
+
+export function chainError(stage: ScanStage, e: unknown): Error {
+  const text = e instanceof Error ? e.message : String(e);
+  const net = /fetch|network|timeout|timed out|unavailable|grpc|transport|connection|status code 5\d\d|\b50[234]\b/i.test(text);
+  const msg =
+    stage === 'key'
+      ? 'Invalid viewing key (UFVK) for this network. Paste a full viewing key that starts with uview1 (mainnet) or uviewtest1 (testnet).'
+      : stage === 'tip' || net
+        ? 'The lightwalletd server is unavailable. Check your connection and try again in a minute.'
+        : stage === 'sync'
+          ? 'Scanning failed while reading blocks. Try again; if it keeps failing, check the birthday height.'
+          : 'Could not read the wallet history after scanning.';
+  return new Error(msg, { cause: e });
+}
+
+async function step<T>(stage: ScanStage, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    throw chainError(stage, e);
+  }
+}
+
 export const webzjsScanner: Scanner = {
   name: 'webzjs',
   async scan(opts: ScanOptions, onProgress: (p: ScanProgress) => void): Promise<RawTx[]> {
@@ -131,9 +164,16 @@ export const webzjsScanner: Scanner = {
     const mod = await loadWebZjs();
 
     const wallet = new mod.WebWallet(opts.network, LIGHTWALLETD_URL[opts.network], 1, 1, null);
-    const account = await wallet.create_account_view_ufvk('ledger', opts.ufvk.trim(), opts.birthdayHeight);
+    const tip = num(await step('tip', () => wallet.get_latest_block())) ?? 0;
+    if (tip > 0 && opts.birthdayHeight > tip) {
+      throw new Error(
+        `Birthday height ${opts.birthdayHeight} is above the current chain height ${tip}. Use the block height when the wallet was created.`,
+      );
+    }
+    const account = await step('key', () =>
+      wallet.create_account_view_ufvk('ledger', opts.ufvk.trim(), opts.birthdayHeight),
+    );
 
-    const tip = num(await wallet.get_latest_block()) ?? 0;
     const blocks = Math.max(0, tip - opts.birthdayHeight);
     const started = Date.now();
     onProgress({ stage: 'syncing', message: `Scanning ${blocks.toLocaleString()} blocks…` });
@@ -144,7 +184,7 @@ export const webzjsScanner: Scanner = {
       onProgress({ stage: 'syncing', message: `Scanning ${blocks.toLocaleString()} blocks… ${s}s` });
     }, 1000);
     try {
-      await wallet.sync();
+      await step('sync', () => wallet.sync());
     } finally {
       clearInterval(timer);
     }
@@ -164,7 +204,7 @@ export const webzjsScanner: Scanner = {
     onProgress({ stage: 'reading', message: 'Reading history…' });
     const out: RawTx[] = [];
     for (let offset = 0; ; offset += 100) {
-      const page = await wallet.get_transaction_history(account, 100, offset);
+      const page = await step('history', () => wallet.get_transaction_history(account, 100, offset));
       const list = (Array.isArray(page.transactions) ? page.transactions : []) as HistoryEntry[];
       out.push(...list.map((e) => applyEnhanced(mapEntry(e), enhanced.get(e.txid))));
       if (!page.has_more || list.length === 0) break;

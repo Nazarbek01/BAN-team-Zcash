@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildReport } from '../ledger/report';
-import { KZT } from '../ledger/prices';
+import { FIAT } from '../ledger/prices';
 import type { RawTx } from '../types';
 import { buildBook, cleanMemo, dayText, fiatUnknown, minorText, parseFigure, truncateMemo, zecParts, zecText } from './book';
 
@@ -9,7 +9,7 @@ const tx = (p: Partial<RawTx>): RawTx => ({
   txid: 'a'.repeat(64), kind: 'received', amountZat: 0, feeZat: null, height: 1, timestamp: day('2026-10-01'),
   memo: null, pool: 'orchard', status: 'confirmed', complete: true, ...p,
 });
-const prices = Object.assign({ '2026-10-01': 300, '2026-10-02': 310 }, { [KZT]: { '2026-10-01': 150_000, '2026-10-02': 155_000 } });
+const prices = Object.assign({ '2026-10-01': 300, '2026-10-02': 310 }, { [FIAT]: { USD: { '2026-10-01': 300, '2026-10-02': 310 }, KZT: { '2026-10-01': 150_000, '2026-10-02': 155_000 } } });
 
 const TXS: RawTx[] = [
   tx({ txid: '1'.repeat(64), amountZat: 250_000_000, height: 1 }),
@@ -19,7 +19,7 @@ const TXS: RawTx[] = [
 ];
 
 describe('buildBook', () => {
-  const book = buildBook(buildReport(TXS, prices).rows, TXS);
+  const book = buildBook(buildReport(TXS, prices, {}, 'KZT').rows, TXS);
 
   it('counts income, expense and every fee, keeps internal and pending outside the totals', () => {
     expect(book.totals.in.z).toBe(250_000_000n);
@@ -56,7 +56,7 @@ describe('buildBook', () => {
 
   it('a missing rate adds nothing and is counted', () => {
     const noRate = [tx({ amountZat: 100_000_000, timestamp: day('2026-11-01') })];
-    const b = buildBook(buildReport(noRate, prices).rows, noRate);
+    const b = buildBook(buildReport(noRate, prices, {}, 'KZT').rows, noRate);
     expect(b.totals.in).toEqual({ z: 100_000_000n, k: 0n, u: 0n });
     expect(b.missingK).toBe(1);
     expect(b.missingU).toBe(1);
@@ -64,14 +64,14 @@ describe('buildBook', () => {
 
   it('marks incomplete rows and unknown fees of our own payments', () => {
     const rows = [tx({ complete: false, amountZat: 1 }), tx({ txid: 'b'.repeat(64), kind: 'sent', amountZat: 5, feeZat: null, height: 2 })];
-    const b = buildBook(buildReport(rows, prices).rows, rows);
+    const b = buildBook(buildReport(rows, prices, {}, 'KZT').rows, rows);
     expect(b.counts.partial).toBe(1);
     expect(b.counts.feeUnknown).toBe(1);
     expect(b.lines.find((l) => l.feeUnknown)?.fee).toBeNull();
   });
 
   it('all rates missing: every fiat total is unknown, not a real zero (M-04, M-29)', () => {
-    const b = buildBook(buildReport(TXS, {}).rows, TXS);
+    const b = buildBook(buildReport(TXS, {}, {}, 'KZT').rows, TXS);
     expect(b.missingK).toBe(4); // income, expense, expense fee, internal fee (postings)
     expect(b.missingU).toBe(4);
     expect(b.missingRowsK).toBe(3); // distinct transactions, not postings
@@ -85,7 +85,7 @@ describe('buildBook', () => {
 
   it('partial rates: the total covers the known postings and says how many are missing', () => {
     const mixed = [...TXS, tx({ txid: '5'.repeat(64), amountZat: 100_000_000, height: 5, timestamp: day('2026-11-01') })];
-    const b = buildBook(buildReport(mixed, prices).rows, mixed);
+    const b = buildBook(buildReport(mixed, prices, {}, 'KZT').rows, mixed);
     expect(b.cover.in.k).toEqual({ known: 1, missing: 1, z: 250_000_000n }); // ZEC of the priced posting
     expect(fiatUnknown(b.cover.in.k)).toBe(false);
     expect(b.totals.in.k).toBe(37_500_000n); // only the 2.5 ZEC × 150 000 ₸ row
@@ -94,7 +94,7 @@ describe('buildBook', () => {
 
   it('an empty group is not "unknown": nothing to value is not a missing rate', () => {
     const only = [TXS[0]];
-    const b = buildBook(buildReport(only, {}).rows, only);
+    const b = buildBook(buildReport(only, {}, {}, 'KZT').rows, only);
     expect(fiatUnknown(b.cover.out.k)).toBe(false);
     expect(fiatUnknown(b.cover.in.k)).toBe(true);
   });
@@ -104,7 +104,7 @@ describe('buildBook', () => {
       tx({ txid: '6'.repeat(64), status: 'pending', amountZat: 10, height: null }),
       tx({ txid: '7'.repeat(64), kind: 'sent', status: 'pending', amountZat: 5, feeZat: 1, height: null, timestamp: null }),
     ];
-    const b = buildBook(buildReport(pend, prices).rows, pend);
+    const b = buildBook(buildReport(pend, prices, {}, 'KZT').rows, pend);
     expect(b.lines).toEqual([]);
     expect(b.pending).toHaveLength(2);
     expect(b.net).toEqual({ z: 0n, k: 0n, u: 0n });
@@ -114,12 +114,12 @@ describe('buildBook', () => {
 
   it('expired transactions are in neither lines nor pending, but are counted (M-13)', () => {
     const exp = [...TXS, tx({ txid: '8'.repeat(64), status: 'expired', amountZat: 999, height: null })];
-    const b = buildBook(buildReport(exp, prices).rows, exp);
+    const b = buildBook(buildReport(exp, prices, {}, 'KZT').rows, exp);
     expect(b.counts.expired).toBe(1);
     expect([...b.lines, ...b.pending].some((l) => l.row.txid === '8'.repeat(64))).toBe(false);
     expect(b.net.z).toBe(book.net.z);
     const all = [tx({ status: 'expired' }), tx({ txid: '9'.repeat(64), status: 'expired' })];
-    const e = buildBook(buildReport(all, prices).rows, all);
+    const e = buildBook(buildReport(all, prices, {}, 'KZT').rows, all);
     expect(e.lines).toEqual([]);
     expect(e.pending).toEqual([]);
     expect(e.counts.expired).toBe(2);
@@ -127,13 +127,13 @@ describe('buildBook', () => {
 
   it('counts incomplete rows inside each total (M-06)', () => {
     const rows = [tx({ complete: false, amountZat: 100 }), tx({ txid: 'c'.repeat(64), kind: 'sent', amountZat: 5, feeZat: 1, height: 2 })];
-    const b = buildBook(buildReport(rows, prices).rows, rows);
+    const b = buildBook(buildReport(rows, prices, {}, 'KZT').rows, rows);
     expect(b.partialIn).toEqual({ in: 1, out: 0, fee: 0, net: 1 });
   });
 
   it('an internal transfer with an unknown fee stays outside the totals', () => {
     const rows = [tx({ kind: 'internal', amountZat: 50, feeZat: null })];
-    const b = buildBook(buildReport(rows, prices).rows, rows);
+    const b = buildBook(buildReport(rows, prices, {}, 'KZT').rows, rows);
     const l = b.lines[0];
     expect(l.grp).toBeNull();
     expect(l.fee).toBeNull();
@@ -142,7 +142,7 @@ describe('buildBook', () => {
 
   it('keeps zatoshi precision at MAX_MONEY', () => {
     const rows = [tx({ amountZat: 2_100_000_000_000_000 })];
-    const b = buildBook(buildReport(rows, {}).rows, rows);
+    const b = buildBook(buildReport(rows, {}, {}, 'KZT').rows, rows);
     expect(b.totals.in.z).toBe(2_100_000_000_000_000n);
     expect(zecText(-2_099_999_999_999_999n, 'ru')).toBe('−20\u2009999\u2009999,99999999');
   });
@@ -156,7 +156,7 @@ describe('buildBook', () => {
         txid: `${i}-${j}`.padEnd(64, 'f'), kind: kinds[rnd(3)], amountZat: rnd(10 ** 9), feeZat: rnd(4) ? rnd(20_000) : null,
         height: j + 1, timestamp: day(rnd(2) ? '2026-10-01' : '2026-10-02'), status: rnd(6) ? 'confirmed' : 'pending',
       }));
-      const b = buildBook(buildReport(txs, prices).rows, txs);
+      const b = buildBook(buildReport(txs, prices, {}, 'KZT').rows, txs);
       for (const c of ['z', 'k', 'u'] as const) {
         expect(b.net[c]).toBe(b.totals.in[c] + b.totals.out[c] + b.totals.fee[c]);
       }
@@ -184,7 +184,7 @@ describe('typesetting', () => {
   it('fiat in minor units, grouped per locale', () => {
     expect(minorText(-36_658_230n, 'ru')).toBe('−366\u2009582,30');
     expect(minorText(165_003n, 'en')).toBe('+1,650.03');
-    expect(minorText(5n, 'kk', 'neg')).toBe('0,05');
+    expect(minorText(5n, 'ru', 'neg')).toBe('0,05');
   });
 
   it('parses its own output back to integers', () => {
@@ -195,12 +195,12 @@ describe('typesetting', () => {
   it('dates are numeric and short', () => {
     expect(dayText('2026-10-20', 'ru')).toBe('20.10.2026');
     expect(dayText('2026-10-20', 'en')).toBe('2026-10-20');
-    expect(dayText('', 'kk')).toBe('');
+    expect(dayText('', 'ru')).toBe('');
     expect(dayText('1970-01-01', 'ru')).toBe('01.01.1970');
   });
 
   it('parseFigure round-trips every language, zero and negatives', () => {
-    for (const L of ['ru', 'en', 'kk'] as const) {
+    for (const L of ['ru', 'en'] as const) {
       for (const v of [0n, 1n, -1n, -123_456_789n, 2_100_000_000_000_000n]) expect(parseFigure(zecText(v, L))).toBe(v);
     }
   });

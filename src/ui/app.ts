@@ -1,13 +1,17 @@
 import { getScanner, LIGHTWALLETD_URL } from '../chain';
 import { ImportScanner, TransactionError } from '../chain/import';
 import { SAMPLE_PRICES, SAMPLE_TXS } from '../chain/mock';
-import { toCsv } from '../ledger/csv';
-import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
+import { ledgerSheet, toCsv } from '../ledger/csv';
+import { toXlsx } from '../ledger/xlsx';
+import { CURRENCIES, FIAT, fetchDailyPrices, fetchFxRates, withFx, type DailyPrices } from '../ledger/prices';
 import { buildReport, defaultCategory, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
 import type { Grouping } from '../ledger/tax';
 import type {
-  Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
+  Category, Currency, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
+import { birthdayHelp } from './birthday-help';
+import { currencyMenu } from './currency-menu';
+import { getCurrency, setCurrency } from './currency';
 import {
   buildBook, cleanMemo, dayText, fiatUnknown, minorText, NBSP, priceText, truncateMemo, zecParts, zecText,
   type Book, type BookLine, type Cover, type Group, type Money, type SignMode, type Sum,
@@ -24,6 +28,8 @@ import {
 } from './validate';
 
 const REPO_URL = 'https://github.com/Nazarbek01/BAN-team-Zcash';
+/** Set just before the reload that stops a cancelled scan, so the next page load can say so. */
+const CANCEL_FLAG = 'zl-scan-cancelled';
 const COMMIT: string | undefined = import.meta.env.VITE_COMMIT_REF;
 
 type Source = 'sample' | 'webzjs' | 'import';
@@ -81,15 +87,29 @@ const SAMPLE_USD_KZT: Record<string, number> = {
   '2026-10-03': 445.67, '2026-10-14': 448.45, '2026-10-20': 452.59, '2026-10-28': 455.63,
   '2026-11-09': 447.14, '2026-11-18': 443.96, '2026-12-01': 456.94, '2026-12-12': 469.12,
 };
-/** Sample mode: illustrative ZEC/USD from mock.ts × the real USD/KZT of that day. */
+/** USD → other currencies on the sample days (from public/prices/fx-daily.json, Frankfurter). */
+const SAMPLE_USD_FX: Record<string, Partial<Record<Currency, number>>> = {
+  '2026-10-03': { EUR: 0.88669, GBP: 0.75582, RUB: 83.58, UAH: 44.935, TRY: 49.088, INR: 96.18, BRL: 5.2134, CNY: 6.7019, JPY: 157.86 },
+  '2026-10-14': { EUR: 0.89334, GBP: 0.7546, RUB: 83.88, UAH: 45.04, TRY: 49.375, INR: 95.13, BRL: 5.0215, CNY: 6.6889, JPY: 158.44 },
+  '2026-10-20': { EUR: 0.89083, GBP: 0.74971, RUB: 82.83, UAH: 45.046, TRY: 49.558, INR: 94.85, BRL: 5.0369, CNY: 6.676, JPY: 158.27 },
+  '2026-10-28': { EUR: 0.89716, GBP: 0.75154, RUB: 80.58, UAH: 45.6, TRY: 49.814, INR: 95.1, BRL: 5.352, CNY: 6.6642, JPY: 157.94 },
+  '2026-11-09': { EUR: 0.89424, GBP: 0.74589, RUB: 82.03, UAH: 45.399, TRY: 50.151, INR: 93.91, BRL: 5.5068, CNY: 6.6674, JPY: 158.2 },
+  '2026-11-18': { EUR: 0.90991, GBP: 0.75828, RUB: 82.28, UAH: 45.294, TRY: 50.424, INR: 93.33, BRL: 5.7952, CNY: 6.6624, JPY: 159.4 },
+  '2026-12-01': { EUR: 0.91718, GBP: 0.76532, RUB: 82.52, UAH: 45.117, TRY: 50.82, INR: 92.25, BRL: 5.5641, CNY: 6.6521, JPY: 159.84 },
+  '2026-12-12': { EUR: 0.92466, GBP: 0.77127, RUB: 82.58, UAH: 45.244, TRY: 51.171, INR: 92.46, BRL: 5.736, CNY: 6.6757, JPY: 161.35 },
+};
+/** Sample mode: illustrative ZEC/USD from mock.ts × the real USD/X rate of that day. */
 function samplePrices(): DailyPrices {
   const usd: PriceTable = { ...SAMPLE_PRICES };
   const kzt: PriceTable = {};
+  const fx: Partial<Record<Currency, PriceTable>> = {};
   for (const [day, price] of Object.entries(usd)) {
-    const fx = SAMPLE_USD_KZT[day];
-    if (fx) kzt[day] = Math.round(price * fx * 10_000) / 10_000;
+    const k = SAMPLE_USD_KZT[day];
+    if (k) kzt[day] = Math.round(price * k * 10_000) / 10_000;
+    for (const [code, rate] of Object.entries(SAMPLE_USD_FX[day] ?? {}) as [Currency, number][]) (fx[code] ??= {})[day] = rate;
   }
-  return Object.assign(usd, { [KZT]: kzt }) as DailyPrices;
+  const base: DailyPrices = Object.assign(usd, { [FIAT]: { USD: { ...SAMPLE_PRICES }, KZT: kzt } });
+  return withFx(base, fx);
 }
 const SAMPLE_RATES = samplePrices();
 
@@ -109,13 +129,43 @@ const HERO_CHANGE = HERO.spent - HERO.expense - HERO.fee;
 const HERO_OUT = HERO.expense + HERO.fee;
 
 const lang = (): Lang => getLang();
-/** English is the international version: USD leads, KZT second. */
-const usdFirst = () => getLang() === 'en';
-const fiatOrder = (): ('k' | 'u')[] => (usdFirst() ? ['u', 'k'] : ['k', 'u']);
+/**
+ * Fiat columns: `k` is the chosen currency (USD by default, saved in this browser), `u` is USD.
+ * USD is shown as a second column only when another currency is chosen (main's currency model).
+ */
+const cur = (): Currency => getCurrency();
+const fiatOrder = (): ('k' | 'u')[] => (cur() === 'USD' ? ['k'] : ['k', 'u']);
 /** Testnet coins are TAZ, not ZEC (they have no market price). Set per painted report. */
 let coin: 'ZEC' | 'TAZ' = 'ZEC';
-const unit = (c: 'z' | 'k' | 'u') => (c === 'z' ? coin : t(c === 'k' ? 'unit.kzt' : 'unit.usd'));
-const noRateKey = (c: 'k' | 'u'): Key => (c === 'k' ? 'row.noRateK' : 'row.noRateU');
+const unit = (c: 'z' | 'k' | 'u') => (c === 'z' ? coin : c === 'k' ? currencySymbol(cur()) : '$');
+const noRateText = (c: 'k' | 'u') => (c === 'k' ? t('row.noRateK', { cur: cur() }) : t('row.noRateU'));
+
+/** "$", "€", "₸", "R$"… (narrow symbol, so it fits next to a figure). */
+function currencySymbol(code: Currency): string {
+  try {
+    const part = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0).find((p) => p.type === 'currency');
+    return part?.value ?? code;
+  } catch {
+    return code;
+  }
+}
+/** "Euro" / "Евро" in the page language, falling back to the bare code. */
+function currencyTitle(code: Currency): string {
+  try {
+    const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
+    return name && name !== code ? name[0].toUpperCase() + name.slice(1) : code;
+  } catch {
+    return code;
+  }
+}
+/** "305,80 $ и 271,22 €": the rate of one ZEC on that day, in the columns shown. */
+function rateText(r: PricedRow, L: Lang): string {
+  return fiatOrder().map((c) => {
+    const p = c === 'k' ? r.priceFiat : r.priceUsd;
+    return p != null ? `${priceText(p, L)}${NBSP}${unit(c)}` : '—';
+  }).join(t('word.and'));
+}
 
 /** ZEC figure with dimmed trailing zeros (kept at AA contrast in CSS). */
 function zecNode(z: bigint, mode: SignMode = 'always'): HTMLElement {
@@ -139,6 +189,12 @@ const elapsedText = (ms: number) => {
 };
 const hostOf = (n: Network) => new URL(LIGHTWALLETD_URL[n]).host;
 const zatOf = (zec: number) => BigInt(Math.round(zec * 1e8));
+/** ZEC/USD and ZEC/KZT snapshot plus USD/X rates, all same-origin static files (no wallet data sent). */
+async function loadPrices(): Promise<DailyPrices> {
+  const [usdKzt, fx] = await Promise.all([fetchDailyPrices(), fetchFxRates()]);
+  return withFx(usdKzt, fx);
+}
+const noPrices = (p: DailyPrices) => !Object.keys(p).length && !Object.keys(p[FIAT]?.KZT ?? {}).length;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 /** Where the chain module throws a wrapped import error, its message is in e.cause. */
@@ -183,6 +239,7 @@ export function mountApp(root: HTMLElement) {
   let dataVersion = 0;
   let ovVersion = 0;
   let csvAt = 0;
+  let xlsxAt = 0;
   const errors: { key?: FieldError; bd?: FieldError } = {};
 
   // ---------- persistent form controls (keep their values across re-renders) ----------
@@ -216,8 +273,13 @@ export function mountApp(root: HTMLElement) {
     h('legend', { class: 'sr' }),
     h('label', { for: 'f-from' }), h('div', { class: 'input date' }, fFrom),
     h('label', { for: 'f-to' }), h('div', { class: 'input date' }, fTo));
+  // The currency picker is rebuilt only when the language changes, so picking keeps the focus on it.
+  const curSlot = h('div', { class: 'cur-line' });
+  let curBuilt = '';
   const toolsEl = h('div', { class: 'wrap tools' },
-    h('p', { class: 'period-line' }, h('span', { class: 'label p-lab' }), ' ', periodText, ' ', periodToggle, periodReset),
+    h('div', { class: 'tools-row' },
+      h('p', { class: 'period-line' }, h('span', { class: 'label p-lab' }), ' ', periodText, ' ', periodToggle, periodReset),
+      curSlot),
     periodFields);
 
   // Elements rebuilt by render(); kept here so small updates do not need a full render.
@@ -229,7 +291,7 @@ export function mountApp(root: HTMLElement) {
   let phEl: HTMLElement | null = null;
   let preEl: HTMLElement | null = null;
   let bodyEl: HTMLElement | null = null;
-  let heroCache: { lang: Lang; el: HTMLElement } | null = null;
+  let heroCache: { lang: Lang; cur: Currency; el: HTMLElement } | null = null;
 
   // ---------- helpers ----------
   const keyPresent = () => keyInput.value.trim().length > 0;
@@ -458,8 +520,8 @@ export function mountApp(root: HTMLElement) {
         // TAZ has no market price: no fiat at all, said in a note next to the totals (M-10).
       } else if (txs.some((x) => x.timestamp != null)) {
         onProgress({ stage: 'reading', message: t('progress.prices') });
-        prices = await fetchDailyPrices();
-        pricesFailed = !Object.keys(prices).length && !Object.keys(prices[KZT] ?? {}).length;
+        prices = await loadPrices();
+        pricesFailed = noPrices(prices);
       }
       if (id !== runId) return;
       data = { txs, prices, pricesFailed, network, source, fileName: file?.name, birthdayHeight, overrides: {} };
@@ -511,10 +573,17 @@ export function mountApp(root: HTMLElement) {
     runId++; // results of the running scan are ignored from now on
     busy = null;
     clearInterval(busyTimer);
-    const wasScan = lastSource === 'webzjs';
-    if (wasScan) eraseKey();
+    if (lastSource === 'webzjs') {
+      // WebZjs sync() cannot be interrupted: it runs in WASM worker threads until it ends.
+      // Reloading the page is the only way to stop those threads and their downloads (PR 17).
+      // Nothing is lost: the key is erased on cancel anyway and nothing is cached.
+      eraseKey();
+      try { sessionStorage.setItem(CANCEL_FLAG, '1'); } catch { /* storage disabled: no message */ }
+      location.reload();
+      return;
+    }
     render();
-    say(t(wasScan ? 'progress.stopped' : 'progress.cancelledFile'));
+    say(t('progress.cancelledFile'));
     keyInput.focus();
   }
 
@@ -624,7 +693,6 @@ export function mountApp(root: HTMLElement) {
         sha ? h('a', { href: `${REPO_URL}/commit/${COMMIT}`, rel: 'noopener noreferrer' }, t('foot.build', { sha }))
           : h('span', {}, t('foot.dev')),
       ),
-      getLang() === 'kk' && t('kk.draft') ? h('div', { class: 'wrap' }, h('p', { class: 'draft hint' }, t('kk.draft'))) : null,
     );
   }
 
@@ -712,7 +780,13 @@ export function mountApp(root: HTMLElement) {
     abbr.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ufvkWhatOpen) { e.preventDefault(); setWhat(false); } });
     what.addEventListener('keydown', (e) => { if (e.key === 'Escape') setWhat(false); });
 
-    const how = h('details', { class: 'more', open: howOpen }, h('summary', {}, t('birthday.how')), h('p', { class: 'hint' }, t('birthday.howText')));
+    // Step-by-step help (Zodl screenshots, explorer, by date); keeps its open state across re-renders.
+    const how = birthdayHelp(() => (keyPresent() ? keyNetwork() : 'main'), (height) => {
+      bdInput.value = String(height);
+      if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
+      updateEstimate();
+      bdInput.focus();
+    }, howOpen);
     how.addEventListener('toggle', () => { howOpen = how.open; });
 
     const form = h('form', { class: 'form', novalidate: true, autocomplete: 'off', 'aria-label': t('home.formAria') },
@@ -807,28 +881,30 @@ export function mountApp(root: HTMLElement) {
     const c = progressEl.querySelector<HTMLElement>('.counters');
     if (!c) return;
     // Only the localised elapsed time: the chain's raw English line stays in the developer details (M-11).
-    c.replaceChildren(h('span', { class: 'nw' }, t('scan.elapsed', { t: elapsedText(Date.now() - busy.start) })));
+    // Block count from the chain's progress line, localised (the raw English line is never shown).
+    const blocks = busy.stage === 'syncing' && busy.source === 'webzjs' ? /\d[\d,  ]*/.exec(busy.detail)?.[0] : null;
+    const n = blocks ? Number(blocks.replace(/[^\d]/g, '')) : 0;
+    c.replaceChildren(
+      n ? h('span', { class: 'nw' }, t('progress.sync', { blocks: fmtInt(n) })) : '',
+      n ? ' · ' : '',
+      h('span', { class: 'nw' }, t('scan.elapsed', { t: elapsedText(Date.now() - busy.start) })));
   }
 
   // ---------- hero: one sample payment as two true column sums (M-07) ----------
   function hero(): HTMLElement {
     const L = lang();
     // Built once per language and never re-animated on later renders (M-51).
-    if (heroCache?.lang === L) return heroCache.el;
+    if (heroCache?.lang === L && heroCache.cur === cur()) return heroCache.el;
     const row = (label: Key, sub: string, z: bigint, cls = '', mark = false) =>
       h('div', { class: `eq-row ${cls}` },
         h('div', { class: 'eq-l' }, h('b', {}, mark ? h('span', { class: 'mk' }, t(label)) : t(label)), h('span', {}, sub)),
         h('div', { class: `eq-n${cls.includes('eq-exp') ? ' out' : ''}` }, mark ? h('span', { class: 'mk' }, zecNode(z)) : zecNode(z)));
-    const r = buildReport([HERO_TX], SAMPLE_RATES).rows[0];
+    const r = buildReport([HERO_TX], SAMPLE_RATES, {}, cur()).rows[0];
     const cell = (c: 'k' | 'u') => {
-      const v = c === 'k' ? r.amountKzt : r.amountUsd;
-      return h('span', { class: 'nw' }, v == null ? '—' : `${minorText(BigInt(Math.round(v * 100)), L)}${NBSP}${t(c === 'k' ? 'unit.kzt' : 'unit.usd')}`);
+      const v = c === 'k' ? r.amountFiat : r.amountUsd;
+      return h('span', { class: 'nw' }, v == null ? '—' : `${minorText(BigInt(Math.round(v * 100)), L)}${NBSP}${unit(c)}`);
     };
-    const rate = t('hero.rate', {
-      date: dayText(HERO.date, L),
-      usd: r.priceUsd != null ? `${priceText(r.priceUsd, L)}${NBSP}${t('unit.usd')}` : '—',
-      kzt: r.priceKzt != null ? `${priceText(r.priceKzt, L)}${NBSP}${t('unit.kzt')}` : '—',
-    }).replace(/ ZEC/g, `${NBSP}ZEC`);
+    const rate = t('hero.rate', { date: dayText(HERO.date, L), rate: rateText(r, L) }).replace(/ ZEC/g, `${NBSP}ZEC`);
     const el = h('aside', { class: 'eq', 'aria-label': t('hero.aria') },
       h('div', { class: 'eq-cap' },
         h('span', {}, t('hero.cap', { date: dayText(HERO.date, L), pool: poolName(HERO_TX.pool) })),
@@ -853,7 +929,7 @@ export function mountApp(root: HTMLElement) {
         out: zecText(-HERO_OUT, L), exp: zecText(-HERO.expense, L), fee: zecText(-HERO.fee, L),
       })),
     );
-    heroCache = { lang: L, el };
+    heroCache = { lang: L, cur: cur(), el };
     return el;
   }
 
@@ -909,6 +985,10 @@ export function mountApp(root: HTMLElement) {
       primary = retryAct;
     } else if (f.kind === 'key') {
       primary = keyAct;
+      rest.push(sampleAct);
+    } else if (f.kind === 'birthday') {
+      // The chain says the birthday is above its tip: fix the height, the key has to be pasted again.
+      primary = { key: 'fail.action.birthday', run: () => editBirthday() };
       rest.push(sampleAct);
     } else if (f.kind === 'wasm' || f.kind === 'isolation') {
       primary = sampleAct;
@@ -1003,28 +1083,29 @@ export function mountApp(root: HTMLElement) {
   let memo: { key: string; cur: Cur } | null = null;
   function current(): Cur | null {
     if (!data) return null;
-    const key = `${dataVersion}|${ovVersion}|${filter.from}|${filter.to}`;
+    const key = `${dataVersion}|${ovVersion}|${filter.from}|${filter.to}|${cur()}`;
     if (memo?.key === key) return memo.cur;
     const d = data;
-    const full = buildReport(d.txs, d.prices, d.overrides);
+    const currency = cur();
+    const full = buildReport(d.txs, d.prices, d.overrides, currency);
     let report: PricedReport = full;
     if (filter.from || filter.to) {
       const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
       const txs = d.txs.filter((x) => x.timestamp != null && inRange(utcDate(x.timestamp)));
-      const sub = buildReport(txs, d.prices, d.overrides);
+      const sub = buildReport(txs, d.prices, d.overrides, currency);
       const keep = new Set(txs.map((x) => x.txid));
       // Rows of the full report keep the wallet's running balance.
-      report = { rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
+      report = { currency, rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
     }
     const book = buildBook(report.rows, d.txs);
-    const cur: Cur = {
+    const res: Cur = {
       report, book,
       // Pending rows are listed whatever the period: they often have no date yet (M-27).
       full: report === full ? book : buildBook(full.rows, d.txs),
       byId: new Map(d.txs.map((x) => [x.txid, x])),
     };
-    memo = { key, cur };
-    return cur;
+    memo = { key, cur: res };
+    return res;
   }
 
   function syncPeriod() {
@@ -1035,6 +1116,19 @@ export function mountApp(root: HTMLElement) {
     const dated = c ? c.full.lines.map((l) => l.row.date).filter(Boolean).sort() : [];
     const range = (a: string, b: string) => (a === b ? dayText(a, L) : `${dayText(a, L)} – ${dayText(b, L)}`);
     toolsEl.querySelector('.p-lab')!.textContent = `${t('filter.legend')}:`;
+    // Testnet (TAZ) has no fiat at all, so there is nothing to pick.
+    curSlot.hidden = data?.network === 'test';
+    if (curBuilt !== L) {
+      curBuilt = L;
+      const options = CURRENCIES.map((code) => ({ code, symbol: currencySymbol(code), name: currencyTitle(code) }));
+      const menu = currencyMenu('f-currency', 'f-currency-label', options, cur(), (code) => {
+        setCurrency(code);
+        heroCache = null;
+        paintReport();
+        announce(t('cur.done', { cur: `${code} · ${currencyTitle(code)}` }));
+      });
+      curSlot.replaceChildren(h('span', { class: 'label', id: 'f-currency-label' }, `${t('cur.label')}:`), menu);
+    }
     if (!set) periodText.textContent = dated.length ? t('period.all', { range: range(dated[0], dated[dated.length - 1]) }) : t('period.allShort');
     else if (one) periodText.textContent = dayText(filter.from, L);
     else periodText.textContent = `${filter.from ? dayText(filter.from, L) : '…'} – ${filter.to ? dayText(filter.to, L) : '…'}`;
@@ -1056,10 +1150,10 @@ export function mountApp(root: HTMLElement) {
   }
 
   function paintReport() {
-    const cur = current();
-    if (!data || !cur || !phEl || !bodyEl || !preEl) return;
+    const cc = current();
+    if (!data || !cc || !phEl || !bodyEl || !preEl) return;
     const d = data;
-    const { report, book, full } = cur;
+    const { report, book, full } = cc;
     const reversed = Boolean(filter.from && filter.to && filter.from > filter.to);
     const sample = d.source === 'sample';
     const testnet = d.network === 'test';
@@ -1097,6 +1191,10 @@ export function mountApp(root: HTMLElement) {
     const csvBtn = h('button', {
       type: 'button', class: 'btn primary', disabled: !report.rows.length, onclick: () => exportCsv(d),
     }, t(sample ? 'csv.buttonSample' : 'csv.button'));
+    // Excel: the same rows with real numbers in columns, opens in any locale (main's .xlsx export).
+    const xlsxBtn = h('button', {
+      type: 'button', class: 'btn', disabled: !report.rows.length, onclick: () => exportXlsx(d),
+    }, t(sample ? 'xlsx.buttonSample' : 'xlsx.button'));
     const newBtn = h('button', { type: 'button', class: 'btn', onclick: () => newScan() }, t('res.new'));
     // SC2-02: a file or the sample used no key, so there is nothing to forget.
     forgetBtn = d.source === 'webzjs'
@@ -1112,7 +1210,7 @@ export function mountApp(root: HTMLElement) {
           return i ? [' · ', node] : [node];
         }))),
       h('div', { class: 'a' },
-        h('div', { class: 'a-row' }, forgetBtn, newBtn, csvBtn),
+        h('div', { class: 'a-row' }, forgetBtn, newBtn, xlsxBtn, csvBtn),
         h('p', { class: 'hint' }, t('csv.warn')),
         // M-02: the CSV has pending rows that the screen totals leave out; say it next to the button.
         pendingInCsv ? h('p', { class: 'hint csv-pend' }, t('csv.pendingNote', { n: fmtInt(pendingInCsv) })) : null),
@@ -1128,7 +1226,7 @@ export function mountApp(root: HTMLElement) {
       const msg = reversed ? t('err.period') : set ? t('empty.period') : t('empty.allExpired', { n: fmtInt(c.expired) });
       parts.push(h('div', { class: 'wrap' }, h('div', { class: 'empty-period', role: 'status', id: 'period-msg' },
         h('p', {}, msg), set ? resetBtn() : null)));
-      if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cur.byId));
+      if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cc.byId));
       bodyEl.replaceChildren(...parts.filter(Boolean) as HTMLElement[]);
       return;
     }
@@ -1137,9 +1235,9 @@ export function mountApp(root: HTMLElement) {
       const retryBtn = h('button', { type: 'button', class: 'link' }, t('price.retry'));
       retryBtn.addEventListener('click', async () => {
         retryBtn.disabled = true;
-        const p = await fetchDailyPrices();
+        const p = await loadPrices();
         if (data !== d) return;
-        if (Object.keys(p).length || Object.keys(p[KZT] ?? {}).length) {
+        if (!noPrices(p)) {
           d.prices = p;
           d.pricesFailed = false;
           dataVersion++;
@@ -1155,6 +1253,11 @@ export function mountApp(root: HTMLElement) {
     }
     if (c.partial) parts.push(partialNotice(c.partial, d.source));
     if (c.feeUnknown) parts.push(h('div', { class: 'wrap' }, h('p', { class: 'warn-line' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', c.feeUnknown) })))));
+    // A late birthday misses early income, so the balance dips below zero somewhere: say so (main QA fix).
+    if (d.source === 'webzjs' && report.rows.some((r) => r.balanceZec < 0)) {
+      parts.push(h('div', { class: 'wrap' }, h('p', { class: 'warn-line' }, icon('warn'), h('span', {}, t('warn.negative'), ' ',
+        h('button', { type: 'button', class: 'link inline', onclick: editBirthday }, t('empty.action'))))));
+    }
 
     const box = h('div', { class: 'wrap ledger-box' });
     const notes: string[] = [];
@@ -1173,7 +1276,7 @@ export function mountApp(root: HTMLElement) {
       // Only pending rows: no all-zero equation, no empty table (M-28).
       parts.push(h('div', { class: 'wrap' }, h('p', { class: 'empty-period', role: 'status' },
         t('pend.only', { n: fmtInt(full.pending.length) }))));
-      parts.push(pendingBlock(full.pending, phone, cur.byId));
+      parts.push(pendingBlock(full.pending, phone, cc.byId));
       bodyEl.replaceChildren(...parts.filter(Boolean) as HTMLElement[]);
       return;
     }
@@ -1196,7 +1299,7 @@ export function mountApp(root: HTMLElement) {
     const region = h('div', {
       class: 'scroll', tabindex: '0', role: 'region',
       'aria-label': `${t('journal.title')}, ${t('table.word')}`,
-    }, ledgerTable(book, phone, sample, cur.byId));
+    }, ledgerTable(book, phone, sample, cc.byId));
     const wrap = h('div', { class: 'scroll-wrap' }, region);
     if (phone) {
       // Fade only while there is more to the right (M-42).
@@ -1225,9 +1328,9 @@ export function mountApp(root: HTMLElement) {
     }
     box.append(h('p', { class: 'sr', id: 'type-keys' }, t('row.typeKeys')));
     parts.push(box);
-    if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cur.byId));
+    if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cc.byId));
     if (!testnet) {
-      const tax = taxStatement(report.rows, grouping, sample, (value) => { grouping = value; }, taxOpen);
+      const tax = taxStatement(report.rows, report.currency, currencySymbol(report.currency), grouping, sample, (value) => { grouping = value; }, taxOpen);
       tax.addEventListener('toggle', () => { taxOpen = tax.open; });
       parts.push(tax);
     }
@@ -1246,22 +1349,49 @@ export function mountApp(root: HTMLElement) {
     ));
   }
 
-  function exportCsv(d: Data) {
-    // A double click gives one file (M-60).
-    if (Date.now() - csvAt < 1000) return;
-    csvAt = Date.now();
-    const cur = current();
-    if (!cur) return;
-    const dated = cur.report.rows.map((r) => r.date).filter(Boolean).sort();
+  function exportName(d: Data, report: PricedReport, ext: 'csv' | 'xlsx') {
+    const dated = report.rows.map((r) => r.date).filter(Boolean).sort();
     const from = filter.from || dated[0] || new Date().toISOString().slice(0, 10);
     const to = filter.to || dated[dated.length - 1] || from;
     // The name carries the period, so two different files never share one name (M-27).
     const span = from === to ? from : `${from}_${to}`;
     // The sample keeps its documented name; a chosen period is added, as for files (UX2-05).
-    const name = d.source === 'sample' ? `zcash-ledger-SAMPLE${filter.from || filter.to ? `-${span}` : ''}.csv`
-      : `zcash-ledger-${span}${d.network === 'test' ? '-testnet' : ''}.csv`;
-    download(name, toCsv(cur.report, d.network), 'text/csv;charset=utf-8');
+    return d.source === 'sample' ? `zcash-ledger-SAMPLE${filter.from || filter.to ? `-${span}` : ''}.${ext}`
+      : `zcash-ledger-${span}${d.network === 'test' ? '-testnet' : ''}.${ext}`;
+  }
+
+  function exportCsv(d: Data) {
+    // A double click gives one file (M-60).
+    if (Date.now() - csvAt < 1000) return;
+    csvAt = Date.now();
+    const c = current();
+    if (!c) return;
+    const name = exportName(d, c.report, 'csv');
+    download(name, toCsv(c.report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
+  }
+
+  function exportXlsx(d: Data) {
+    if (Date.now() - xlsxAt < 1000) return;
+    xlsxAt = Date.now();
+    const c = current();
+    if (!c) return;
+    const name = exportName(d, c.report, 'xlsx');
+    const headers = {
+      date: t('xl.date'), type: t('xl.type'), amount_zec: t('xl.amountZec'), fee_zec: t('xl.feeZec'),
+      price_usd: t('xl.priceUsd'), amount_usd: t('xl.amountUsd'), price_fiat: t('xl.priceFiat'),
+      amount_fiat: t('xl.amountFiat'), balance_zec: t('xl.balanceZec'), fee_usd: t('xl.feeUsd'), fee_fiat: t('xl.feeFiat'),
+      memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
+      pool: t('xl.pool'), status: t('xl.status'), complete: t('xl.complete'), price_provisional: t('xl.provisional'),
+    };
+    const values = {
+      income: t('income'), expense: t('expense'), transfer: t('transfer'), fee: t('fee'),
+      confirmed: t('xl.confirmed'), pending: t('xl.pending'), yes: t('xl.yes'), no: t('xl.no'), total: t('xl.total'),
+      ...Object.fromEntries((Object.keys(POOL_NAME) as RawTx['pool'][]).map((k) => [k, poolName(k)])),
+    };
+    download(name, toXlsx(ledgerSheet(c.report, { sheet: t('xl.sheet'), headers, values })),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    say(t('xlsx.done', { file: name }));
   }
 
   // ---------- summary above the table: the same signed figures as the tfoot ----------
@@ -1291,7 +1421,7 @@ export function mountApp(root: HTMLElement) {
     const ge = lb ? h('span', { class: 'ge', title: t(lb) }, '≥') : '';
     if (c === 'z') return [ge, zecNode(v)];
     const cv: Cover = coverOf(b, k)[c];
-    if (fiatNa(b, k, c)) return [dashNode(t(noRateKey(c)))];
+    if (fiatNa(b, k, c)) return [dashNode(noRateText(c))];
     // The sign of a total that rounds to 0,00 comes from the priced postings only (AS2-01).
     const out: (Node | string)[] = [ge, fiatNode(v, cv.z)];
     if (cv.missing) {
@@ -1312,7 +1442,7 @@ export function mountApp(root: HTMLElement) {
 
   function summary(b: Book, phone: boolean) {
     const terms: [Term, Key][] = [['in', 'income'], ['out', 'expense'], ['fee', 'sum.fees'], ['bal', 'sum.bal']];
-    const cur: ('z' | 'k' | 'u')[] = ['z', ...fiatOrder()];
+    const cs: ('z' | 'k' | 'u')[] = ['z', ...fiatOrder()];
     const fig = (k: Term, c: 'z' | 'k' | 'u') => {
       const v = sumOf(b, k)[c];
       const unknown = c !== 'z' && fiatNa(b, k, c);
@@ -1326,7 +1456,7 @@ export function mountApp(root: HTMLElement) {
         const note = termNote(b, k);
         s.append(h('div', { class: `term${k === 'bal' ? ' bal' : ''}` },
           h('span', { class: 'lab' }, t(label)), fig(k, 'z'),
-          h('span', { class: 'fx' }, fig(k, cur[1]), h('span', { class: 'sep' }, ' · '), fig(k, cur[2])),
+          h('span', { class: 'fx' }, ...cs.slice(1).flatMap((c, i) => (i ? [h('span', { class: 'sep' }, ' · '), fig(k, c)] : [fig(k, c)]))),
           note ? h('span', { class: 'note' }, note) : null));
       }
       return s;
@@ -1335,7 +1465,7 @@ export function mountApp(root: HTMLElement) {
       const g = h('div', { class: cls, role: 'group', 'aria-label': t('sum.aria') });
       // CSSOM, not a style attribute: the CSP has no 'unsafe-inline' for styles.
       g.style.gridTemplateColumns = ts.map(([k]) => (k === 'bal' ? 'auto auto auto' : 'auto auto')).join(' ');
-      cur.forEach((c, ci) => ts.forEach(([k, label]) => {
+      cs.forEach((c, ci) => ts.forEach(([k, label]) => {
         if (k === 'bal') g.append(h('span', { class: 'eqs', 'aria-hidden': 'true' }, ci ? '' : '='));
         g.append(h('span', { class: `lab${k === 'bal' ? ' b' : ''}` }, ci ? '' : t(label)), fig(k, c));
       }));
@@ -1362,16 +1492,17 @@ export function mountApp(root: HTMLElement) {
   // ---------- the ledger table ----------
   type Col = 'date' | 'type' | 'memo' | 'pool' | 'z' | 'k' | 'u' | 'bal' | 'txid';
   function columns(phone: boolean): Col[] {
-    const [f1, f2] = fiatOrder();
-    // desk reads like a journal (description before amounts); phone puts Date+type, ZEC and the first fiat first.
+    const f = fiatOrder();
+    // desk reads like a journal (description before amounts); phone puts Date+type, ZEC and the chosen currency first.
     // «Остаток» is the running wallet balance, the column fixtures/expected.md is keyed by (M-09).
-    return phone ? ['date', 'z', f1, f2, 'memo', 'pool', 'bal', 'txid'] : ['date', 'type', 'memo', 'pool', 'z', f1, f2, 'bal', 'txid'];
+    return phone ? ['date', 'z', ...f, 'memo', 'pool', 'bal', 'txid'] : ['date', 'type', 'memo', 'pool', 'z', ...f, 'bal', 'txid'];
   }
   const HEAD: Record<Col, Key> = {
     date: 'col.date', type: 'col.type', memo: 'col.memoShort', pool: 'col.pool',
     z: 'col.zec', k: 'col.kzt', u: 'col.usdShort', bal: 'col.balanceShort', txid: 'col.txid',
   };
-  const headText = (c: Col) => (c === 'z' ? coin : c === 'bal' ? t('col.balanceShort', { unit: coin }) : t(HEAD[c]));
+  const headText = (c: Col) => (c === 'z' ? coin : c === 'bal' ? t('col.balanceShort', { unit: coin })
+    : c === 'k' ? t('col.kzt', { cur: `${cur()}, ${currencySymbol(cur())}` }) : t(HEAD[c]));
 
   function ledgerTable(b: Book, phone: boolean, sample: boolean, byId: Map<string, RawTx>) {
     const cols = columns(phone);
@@ -1446,7 +1577,7 @@ export function mountApp(root: HTMLElement) {
 
   const numTd = (c: 'z' | 'k' | 'u', m: Money, grp: string | null, cls: string) => {
     const v = c === 'z' ? m.z : c === 'k' ? m.k : m.u;
-    if (v == null) return h('td', { class: `r z c-${c} na` }, dashNode(t(noRateKey(c as 'k' | 'u'))));
+    if (v == null) return h('td', { class: `r z c-${c} na` }, dashNode(noRateText(c as 'k' | 'u')));
     return h('td', { class: `r z c-${c} ${v === 0n ? 'zero' : cls}`, 'data-col': c, 'data-grp': grp ?? undefined },
       c === 'z' ? zecNode(v) : fiatNode(v, m.z));
   };
@@ -1600,11 +1731,7 @@ export function mountApp(root: HTMLElement) {
     const line = (label: Key, z: bigint, cls = '', mark = false) => h('div', { class: `cl ${cls}` },
       h('span', {}, mark ? h('span', { class: 'mk' }, t(label)) : t(label)),
       h('span', { class: 'n' }, mark ? h('span', { class: 'mk' }, zecNode(z)) : zecNode(z)));
-    const rate = t('calc.rate', {
-      date: dayText(r.date, L),
-      usd: r.priceUsd != null ? `${priceText(r.priceUsd, L)}${NBSP}${t('unit.usd')}` : '—',
-      kzt: r.priceKzt != null ? `${priceText(r.priceKzt, L)}${NBSP}${t('unit.kzt')}` : '—',
-    }).replace(/ ZEC/g, `${NBSP}ZEC`);
+    const rate = t('calc.rate', { date: dayText(r.date, L), rate: rateText(r, L) }).replace(/ ZEC/g, `${NBSP}ZEC`);
     tr.append(h('td', { colspan: String(span) }, h('div', { class: 'calc-in' },
       // Two true sums, as in the hero (M-07).
       line('hero.spent', -HERO.spent),
@@ -1735,4 +1862,11 @@ export function mountApp(root: HTMLElement) {
 
   setLang(getLang());
   render();
+  try {
+    if (sessionStorage.getItem(CANCEL_FLAG)) {
+      sessionStorage.removeItem(CANCEL_FLAG);
+      say(t('progress.cancelled'));
+      keyInput.focus();
+    }
+  } catch { /* storage disabled */ }
 }

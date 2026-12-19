@@ -598,7 +598,7 @@ details.tax .tax-body { margin-top: var(--s3); }
 @media (min-width: 761px) { .scroll { margin-inline: -16px; padding-inline: 16px; padding-bottom: 4px; } }
 .copy::after { inset: -6px 0 -6px -12px; } /* 44 × 44 hit area that never spills past the last column */
 
-/* --- desk journal: stable columns (M-18). Every fixed column has a floor sized for real data in RU/EN/KK,
+/* --- desk journal: stable columns (M-18). Every fixed column has a floor sized for real data in RU/EN,
        the memo takes the rest; below 1280 px the table keeps its floor and scrolls inside its box. --- */
 .led.desk { min-width: 1180px; }
 @media (max-width: 1279px) { .led.desk { min-width: 1320px; } } /* scrolling anyway: give the memo room instead of six-line memos */
@@ -821,11 +821,92 @@ select.tag.hlz { border-block: 9px solid transparent; margin-block: -9px; backgr
   .led.phone td.c-txid { padding-right: var(--s3); }
   .led.phone .copy::after { inset: -6px -12px -6px -6px; }
 }
-/* MB2-01: short laptop screens (1280 × 720, 1024 × 768 with Kazakh): Scan stays above the fold */
+/* MB2-01: short laptop screens (1280 × 720, 1024 × 768): Scan stays above the fold */
 @media (min-width: 1024px) and (max-height: 820px) {
   .home { padding-top: var(--s5); }
   .home .display { font-size: 44px; line-height: 48px; }
   .home .promise { margin-top: var(--s3); font-size: var(--t-18); line-height: 26px; }
   .home .form, .home .scanp { margin-top: var(--s5); }
   .home .form { gap: var(--s4); }
+}
+
+/* ======================================================================
+   Main's components in Сальдо style: currency picker, Excel export, birthday help
+   ====================================================================== */
+/* period and currency share one line above the journal */
+.tools-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s5); }
+.cur-line { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-14); }
+.cur-line > .label { color: var(--ink-2); font-weight: 400; }
+.cur-menu { position: relative; }
+.cur-button {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 30px 0 var(--s3);
+  border: 1px solid var(--ink); border-radius: var(--radius); background: var(--paper); color: var(--ink);
+  font: 500 var(--t-14)/20px var(--f); cursor: pointer; position: relative;
+}
+.cur-button::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-70%) rotate(45deg); }
+.cur-button[aria-expanded="true"]::after { transform: translateY(-20%) rotate(-135deg); }
+.cur-button:hover { background: #F1F2F4; }
+.cur-value, .cur-option { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.cur-sym { min-width: 1.6em; text-align: center; font-variant-numeric: tabular-nums; }
+.cur-code { font-weight: 600; letter-spacing: .02em; }
+.cur-name { color: var(--ink-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cur-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: var(--s1) 0; list-style: none;
+  width: max-content; min-width: 100%; max-width: min(360px, calc(100vw - 2 * var(--margin))); max-height: 340px; overflow-y: auto;
+  background: var(--paper); border: 1px solid var(--ink); border-radius: var(--radius);
+}
+.cur-list .cur-name { white-space: normal; }
+.cur-option { padding: 10px var(--s3); min-height: 44px; cursor: pointer; font-size: var(--t-14); line-height: 20px; border-bottom: 1px solid var(--hair); }
+.cur-option:last-child { border-bottom: 0; }
+.cur-option.active { background: #F1F2F4; }
+.cur-option[aria-selected="true"] .cur-code { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.cur-check { margin-left: auto; padding-left: var(--s3); font-weight: 600; visibility: hidden; }
+.cur-option[aria-selected="true"] .cur-check { visibility: visible; }
+.cur-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* birthday help: ruled steps, real Zodl screenshots, one drawn screen; ink and hairlines only */
+details.bh > summary { list-style: none; }
+details.bh > summary::-webkit-details-marker { display: none; }
+.bh-body { display: grid; gap: var(--s3); margin-top: var(--s2); padding: var(--s3) 0 var(--s4) var(--s4); border-left: 2px solid var(--ink); font-size: var(--t-14); line-height: 20px; }
+.bh-body > p { max-width: 62ch; }
+.bh-body > p.hint { color: var(--ink-2); }
+.bh-steps { margin: 0; padding: 0; list-style: none; counter-reset: bh; display: grid; }
+.bh-step { counter-increment: bh; padding-block: var(--s3); border-top: 1px solid var(--hair); min-width: 0; }
+.bh-step:first-child { border-top: 1px solid var(--ink); }
+.bh-step h4 { margin: 0 0 var(--s1); font-size: var(--t-16); line-height: 24px; font-weight: 600; }
+.bh-step h4::before { content: counter(bh) ". "; }
+.bh-step p { margin: var(--s1) 0 0; max-width: 62ch; }
+.bh-sub { margin: 0; padding-left: 20px; display: grid; gap: 2px; max-width: 62ch; }
+.bh-warn { color: var(--red); font-weight: 500; }
+.bh .hint .link.inline { font-size: inherit; }
+.mock-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--s3); align-items: start; margin-top: var(--s3); }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--ink); border-radius: var(--radius); background: #221F20; }
+.mock { background: var(--paper); border: 1px solid var(--ink); border-radius: var(--radius); font-size: var(--t-12); line-height: 16px; color: var(--ink-2); }
+.mock.phone { display: flex; flex-direction: column; gap: 6px; padding: var(--s2); min-width: 0; }
+.mock-bar { display: flex; justify-content: center; gap: 4px; }
+.mock-dot { width: 16px; height: 3px; background: var(--hair); }
+.mock-title { font-weight: 600; color: var(--ink); font-size: var(--t-14); line-height: 20px; }
+.mock-words { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 6px; color: var(--ink-3); letter-spacing: -1px; }
+.mock-bday { display: grid; gap: 2px; padding: 4px 6px; margin-top: 4px; }
+.mock-bday b, .mock-kv b, .mock-kv code { font: 600 var(--t-14)/20px var(--f); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* the one thing to look for: an ink frame (yellow stays reserved for the coin and «сдача, не доход») */
+.mock-bday.hit, .mock-kv.hit { outline: 2px solid var(--ink); outline-offset: -2px; color: var(--ink); }
+.mock.browser { margin-top: var(--s3); max-width: 420px; padding-bottom: var(--s2); overflow: hidden; }
+.mock-url { padding: 6px var(--s2); border-bottom: 1px solid var(--hair); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mock-kv { display: flex; justify-content: space-between; gap: var(--s3); margin: 6px var(--s2) 0; padding: 2px 6px; }
+.bh-date { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; margin-top: var(--s2); }
+.bh-date .input.date { width: 11em; min-width: 160px; }
+.bh, .bh-body, .bh-steps, .bh-step { min-width: 0; }
+@media (max-width: 760px) {
+  .bh-body { padding-left: var(--s3); }
+  .mock-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* «Как узнать?» runs on after the birthday hint; its body opens below as a block */
+  .home .form .field:has(#birthday) > details.more[open] > .bh-body { display: grid; margin-top: var(--s2); font-size: var(--t-14); line-height: 20px; }
+  .tools-row { align-items: flex-start; flex-direction: column; }
+  .cur-line { width: 100%; }
+  .cur-menu, .cur-button { width: 100%; }
+  .cur-list { left: 0; right: auto; width: 100%; max-width: none; }
+}
+@media print {
+  .cur-line { display: none !important; }
 }

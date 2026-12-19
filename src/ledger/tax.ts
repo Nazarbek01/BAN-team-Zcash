@@ -1,3 +1,4 @@
+import type { NumberFormat, Sheet } from './xlsx';
 import type { PricedRow } from './report';
 
 export type Grouping = 'month' | 'year';
@@ -37,11 +38,11 @@ function sum(values: (number | null)[]): number | null {
 }
 
 function summarize(period: string, rows: PricedRow[]): TaxPeriod {
-  const income = sum(rows.filter(r => r.category === 'income').map(r => r.amountZec ? r.amountKzt : 0));
+  const income = sum(rows.filter(r => r.category === 'income').map(r => r.amountZec ? r.amountFiat : 0));
   const expenses = sum(rows.filter(r => r.category === 'expense').map(r =>
-    r.amountZec && r.amountKzt == null ? null : Math.abs(r.amountKzt ?? 0)));
+    r.amountZec && r.amountFiat == null ? null : Math.abs(r.amountFiat ?? 0)));
   const unknownFees = rows.filter(r => r.missingFee).length;
-  const fees = unknownFees ? null : sum(rows.map(r => r.feeZec ? r.feeKzt : 0));
+  const fees = unknownFees ? null : sum(rows.map(r => r.feeZec ? r.feeFiat : 0));
   const incomplete = rows.filter(r => !r.complete).length;
   const net = incomplete || income == null || expenses == null || fees == null
     ? null : sum([income, -expenses, -fees]);
@@ -50,7 +51,7 @@ function summarize(period: string, rows: PricedRow[]): TaxPeriod {
   return {
     period, firstDate: dates[0], lastDate: dates[dates.length - 1], count: rows.length,
     income, expenses, fees, net, incomplete, unknownFees,
-    missingRates: valued.filter(r => r.priceKzt == null).length,
+    missingRates: valued.filter(r => r.priceFiat == null).length,
     referenceRates: valued.filter(r => r.referenceFx).length,
     provisionalRates: valued.filter(r => r.provisionalPrice).length,
   };
@@ -84,19 +85,16 @@ const headers = {
   ru: ['Год', 'Месяц', 'Первая операция UTC', 'Последняя операция UTC', 'Операции',
     'Доход KZT', 'Расходы KZT', 'Комиссии KZT', 'Итого KZT', 'Неполные строки',
     'Без курса', 'Комиссия неизвестна', 'Справочный курс', 'Пример', 'Предварительный курс'],
-  kk: ['Жыл', 'Ай', 'Алғашқы операция UTC', 'Соңғы операция UTC', 'Операциялар',
-    'Кіріс KZT', 'Шығыс KZT', 'Комиссия KZT', 'Қорытынды KZT', 'Толық емес жолдар',
-    'Бағам жоқ', 'Комиссия белгісіз', 'Анықтамалық бағам', 'Мысал', 'Алдын ала бағам'],
   en: ['Year', 'Month', 'First transaction UTC', 'Last transaction UTC', 'Transactions',
     'Income KZT', 'Expenses KZT', 'Fees KZT', 'Net KZT', 'Incomplete rows',
     'Missing rates', 'Unknown fees', 'Reference rates', 'Sample', 'Provisional rates'],
 };
 
-export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample = false): string {
+export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample = false, currency = 'KZT'): string {
   const delimiter = lang === 'en' ? ',' : ';';
   const money = (value: number | null) => value == null ? ''
     : value.toFixed(2).replace('.', lang === 'en' ? '.' : ',');
-  const lines = [headers[lang].join(delimiter)];
+  const lines = [headers[lang].map((name) => name.replace(/ KZT$/, ` ${currency}`)).join(delimiter)];
   for (const row of report.periods) {
     const [year, month] = row.period.split('-');
     lines.push([
@@ -107,4 +105,30 @@ export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample =
     ].join(delimiter));
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+/** The same table as toTaxCsv, as an Excel sheet: real numbers, opens in columns in any locale. */
+export function taxSheet(report: TaxReport, lang: keyof typeof headers, sample = false, currency = 'KZT'): Sheet {
+  const names = headers[lang].map((name) => name.replace(/ KZT$/, ` ${currency}`));
+  const money = (v: number | null) => v == null ? null : Number(v.toFixed(2));
+  const rows = report.periods.map((row) => {
+    const [year, month] = row.period.split('-');
+    return [
+      Number(year), month ? Number(month) : null, row.firstDate, row.lastDate, row.count,
+      money(row.income), money(row.expenses), money(row.fees), money(row.net),
+      row.incomplete, row.missingRates, row.unknownFees, row.referenceRates, sample ? (lang === 'ru' ? 'Пример' : 'Sample') : '',
+      row.provisionalRates,
+    ];
+  });
+  const formats: NumberFormat[] = ['int', 'int', 'text', 'text', 'int', 'money', 'money', 'money', 'money',
+    'int', 'int', 'int', 'int', 'text', 'int'];
+  const sum = (pick: (p: TaxReport['periods'][number]) => number | null) =>
+    report.periods.some((p) => pick(p) == null) ? null : money(report.periods.reduce((n, p) => n + (pick(p) ?? 0), 0));
+  const total = [lang === 'en' ? 'Total' : 'Итого', null, null, null,
+    report.periods.reduce((n, p) => n + p.count, 0),
+    sum((p) => p.income), sum((p) => p.expenses), sum((p) => p.fees), sum((p) => p.net)];
+  return {
+    name: lang === 'en' ? 'Tax summary' : 'Налоговая сводка', headers: names, formats, rows, total,
+    widths: names.map((n) => Math.max(10, Math.min(24, n.length + 3))),
+  };
 }

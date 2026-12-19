@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_PRICES, SAMPLE_TXS } from '../chain/mock';
 import type { RawTx } from '../types';
 import { csvField, toCsv } from './csv';
-import { KZT } from './prices';
+import { FIAT } from './prices';
 import { buildReport } from './report';
 
 const tx = (p: Partial<RawTx>): RawTx => ({
@@ -111,22 +111,22 @@ describe('buildReport', () => {
 
   it('rounds positive and negative halves symmetrically and sums displayed values', () => {
     const r = buildReport([tx({}), tx({ kind: 'sent' })], {
-      '2026-12-01': 1.005, [KZT]: { '2026-12-01': 502.505 },
-    });
+      '2026-12-01': 1.005, [FIAT]: { KZT: { '2026-12-01': 502.505 } },
+    }, {}, 'KZT');
     expect(r.rows.map((row) => row.amountUsd)).toEqual([1.01, -1.01]);
-    expect(r.rows.map((row) => row.amountKzt)).toEqual([502.51, -502.51]);
-    expect(r.totals).toMatchObject({ incomeKzt: 502.51, expenseKzt: 502.51, missingKztPrices: 0 });
+    expect(r.rows.map((row) => row.amountFiat)).toEqual([502.51, -502.51]);
+    expect(r.totals).toMatchObject({ incomeFiat: 502.51, expenseFiat: 502.51, missingFiatPrices: 0 });
   });
 
   it('uses UTC boundaries, independent missing prices and separate KZT fees', () => {
     const timestamp = Date.parse('2026-12-01T02:30:00+05:00') / 1000;
     const r = buildReport([tx({ timestamp, kind: 'sent', feeZat: 1e4 }), tx({})], {
-      '2026-12-01': 5, [KZT]: { '2026-11-30': 100000 },
-    });
-    expect(r.rows[0]).toMatchObject({ date: '2026-11-30', amountUsd: null, amountKzt: -100000, feeKzt: 10 });
-    expect(r.rows[1]).toMatchObject({ amountUsd: 5, amountKzt: null });
-    expect(r.totals).toMatchObject({ missingKztPrices: 1, missingPrices: 1, feesKzt: 10 });
-    expect(r.byMonth[0]).toMatchObject({ month: '2026-11', expenseKzt: 100000, feesKzt: 10 });
+      '2026-12-01': 5, [FIAT]: { KZT: { '2026-11-30': 100000 } },
+    }, {}, 'KZT');
+    expect(r.rows[0]).toMatchObject({ date: '2026-11-30', amountUsd: null, amountFiat: -100000, feeFiat: 10 });
+    expect(r.rows[1]).toMatchObject({ amountUsd: 5, amountFiat: null });
+    expect(r.totals).toMatchObject({ missingFiatPrices: 1, missingPrices: 1, feesFiat: 10 });
+    expect(r.byMonth[0]).toMatchObject({ month: '2026-11', expenseFiat: 100000, feesFiat: 10 });
   });
 });
 
@@ -142,22 +142,23 @@ describe('csv', () => {
     const r = buildReport(SAMPLE_TXS, SAMPLE_PRICES);
     const lines = toCsv(r, 'main').trim().split('\r\n');
     expect(lines).toHaveLength(r.rows.length + 1);
-    expect(lines[0]).toBe('date,type,amount_zec,fee_zec,price_usd,amount_usd,price_kzt,amount_kzt,memo,txid,height,pool,status,complete,price_provisional');
-    expect(lines[1]).toContain(',"Invoice #101 - logo design, Kazakh Coffee LLP",');
+    expect(lines[0]).toBe('date,type,amount_zec,fee_zec,price_usd,amount_usd,memo,txid,height,pool,status,complete,price_provisional');
+    expect(toCsv(buildReport(SAMPLE_TXS, SAMPLE_PRICES, {}, 'EUR')).split('\r\n')[0]).toContain('amount_usd,price_eur,amount_eur,memo');
+    expect(lines[1]).toContain(',"Invoice #101 - logo design, Northwind Coffee",');
     expect(lines.at(-1)).toContain(',pending,');
   });
 
   it('writes UTF-8 BOM once, signed amounts, optional completeness, and escaped Unicode text', () => {
     const r = buildReport([{
       ...tx({ kind: 'sent', amountZat: 5e7, feeZat: 1, memo: 'Төлем, "A"\r\nB' }), complete: false,
-    }], { '2026-12-01': 2, [KZT]: { '2026-12-01': 987.6543 } });
+    }], { '2026-12-01': 2, [FIAT]: { KZT: { '2026-12-01': 987.6543 } } }, {}, 'KZT');
     const csv = toCsv(r);
     expect([...new TextEncoder().encode(csv).slice(0, 4)]).toEqual([239, 187, 191, 100]);
     expect(csv).toContain('\r\n2026-12-01,expense,-0.50000000,0.00000001,2.00,-1.00,987.6543,-493.83,"Төлем, ""A""\r\nB",aa,1,orchard,confirmed,false,\r\n');
   });
 
   it('leaves unknown fees, prices and completeness blank and preserves known zero', () => {
-    const csv = toCsv(buildReport([tx({}), { ...tx({ feeZat: 0 }), complete: true }], {}));
+    const csv = toCsv(buildReport([tx({}), { ...tx({ feeZat: 0 }), complete: true }], {}, {}, 'KZT'));
     expect(csv).toContain('income,1.00000000,,,,,,,aa,1,orchard,confirmed,,\r\n');
     expect(csv).toContain('income,1.00000000,0.00000000,,,,,,aa,1,orchard,confirmed,true,\r\n');
   });

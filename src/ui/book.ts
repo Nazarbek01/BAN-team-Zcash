@@ -1,6 +1,7 @@
 /**
  * The books as the screen shows them ("Сальдо" design), in integer units:
- * zatoshi for ZEC, tiyn for KZT, cents for USD. Pure: no DOM, unit-tested in book.test.ts.
+ * zatoshi for ZEC, hundredths for fiat. `k` is the chosen currency (PricedRow.*Fiat), `u` is USD.
+ * Pure: no DOM, unit-tested in book.test.ts.
  *
  * Rules (each visible total equals the sum of its visible column):
  * - Confirmed income and expense rows count with their signed amount.
@@ -45,10 +46,10 @@ export interface Book {
   pending: BookLine[];
   totals: Record<Group, Sum>;
   net: Sum;
-  /** Postings whose ₸ or $ value is unknown (they add nothing to that currency's total). */
+  /** Postings whose chosen-currency or USD value is unknown (they add nothing to that currency's total). */
   missingK: number;
   missingU: number;
-  /** Distinct transactions with at least one posting of unknown ₸ or $ value. */
+  /** Distinct transactions with at least one posting of unknown chosen-currency or USD value. */
   missingRowsK: number;
   missingRowsU: number;
   /** Fiat coverage per total: known === 0 && missing > 0 means the total is unknown, not zero. */
@@ -69,7 +70,7 @@ const empty = (): Sum => ({ z: 0n, k: 0n, u: 0n });
 function line(row: PricedRow, raw: RawTx | undefined): BookLine {
   const feeZat = zat(row.feeZec);
   const fee = feeZat > 0n
-    ? { z: -feeZat, k: neg(minor(row.feeKzt)), u: neg(minor(row.feeUsd)) }
+    ? { z: -feeZat, k: neg(minor(row.feeFiat)), u: neg(minor(row.feeUsd)) }
     : null;
   const partial = row.complete !== true;
   const feeUnknown = row.missingFee;
@@ -79,7 +80,7 @@ function line(row: PricedRow, raw: RawTx | undefined): BookLine {
   }
   return {
     row, grp: row.category === 'income' ? 'in' : 'out',
-    v: { z: zat(row.amountZec), k: minor(row.amountKzt), u: minor(row.amountUsd) },
+    v: { z: zat(row.amountZec), k: minor(row.amountFiat), u: minor(row.amountUsd) },
     fee, feeUnknown, partial,
   };
 }
@@ -158,7 +159,6 @@ export const MINUS = '\u2212';
 interface Sep { group: string; dec: string }
 const SEP: Record<Lang, Sep> = {
   ru: { group: THIN, dec: ',' },
-  kk: { group: THIN, dec: ',' },
   en: { group: ',', dec: '.' },
 };
 
@@ -187,7 +187,7 @@ export const zecText = (z: bigint, lang: Lang, mode: SignMode = 'always') => {
   return p.head + p.tail;
 };
 
-/** Tiyn or cents as "−366 582,30" (ru/kk) or "−366,582.30" (en). */
+/** Hundredths as "−366 582,30" (ru) or "−366,582.30" (en). */
 export function minorText(c: bigint, lang: Lang, mode: SignMode = 'always'): string {
   const { group, dec } = SEP[lang];
   const a = c < 0n ? -c : c;
@@ -197,7 +197,7 @@ export function minorText(c: bigint, lang: Lang, mode: SignMode = 'always'): str
 /** A price as "305,80" with at most 2 decimals (rates are display only). */
 export const priceText = (p: number, lang: Lang) => minorText(BigInt(Math.round(p * 100)), lang, 'none');
 
-/** UTC day "2026-10-20" as "20.10.2026" (ru, kk) or "2026-10-20" (en): short, sortable, fits the phone column. */
+/** UTC day "2026-10-20" as "20.10.2026" (ru) or "2026-10-20" (en): short, sortable, fits the phone column. */
 export function dayText(iso: string, lang: Lang): string {
   if (!iso) return '';
   if (lang === 'en') return iso;
@@ -227,6 +227,6 @@ export function truncateMemo(memo: string, n = 60): { text: string; cut: boolean
 
 /** Parse a typeset figure back to integer units (used by the reconciliation check and tests). */
 export function parseFigure(text: string): bigint {
-  const s = text.replace(/[\s\u2009\u00a0,.+]|ZEC|USD|KZT|₸|\$/g, '').replace(MINUS, '-');
+  const s = text.replace(/[\s\u2009\u00a0,.+]|ZEC|[A-Z]{3}|₸|€|£|₽|\$/g, '').replace(MINUS, '-');
   return BigInt(s || '0');
 }

@@ -107,6 +107,8 @@ describe('errors', () => {
     expect(classifyError('WebZjs WASM is not installed in public/webzjs/.')).toBe('wasm');
     expect(classifyError('Invalid UFVK')).toBe('key');
     expect(classifyError('boom')).toBe('generic');
+    expect(classifyError('Birthday height 9999999 is above the current chain height 4761800. Use the block height when the wallet was created.')).toBe('birthday');
+    expect(classifyError('grpc: birthday height is above the current chain height')).toBe('birthday');
   });
   it('a WASM download that failed is the network, a missing build is wasm (M-12)', () => {
     const msg = 'WebZjs WASM is not installed in public/webzjs/.';
