@@ -1,25 +1,25 @@
-/* Zcash Ledger: "paper ledger" style. Rules: src/ui/CLAUDE.md and src/ui/DESIGN-RULES.md. */
-/* Theme "Steppe sun": KZ-flag turquoise sky, gold sun, ornament on the horizon, warm cream below. */
+/* Zcash Ledger UI styles. Rules: src/ui/CLAUDE.md and src/ui/DESIGN-RULES.md. */
+/* Theme "Zcash sheet" (chosen by Назар, Dec 19, after 10 critic reviews): cool near-white page,
+   white header, Zcash gold and black as the only accent, gold coin logo, dark "Total" tile with a gold number. */
 :root {
-  --ink: #0b2a3a;
-  --ink-2: #33505e;
-  --muted: #566d7a;      /* 5.3:1 on paper */
-  --paper: #fff8ec;
+  --ink: #0f1a24;
+  --ink-2: #334150;
+  --muted: #556270;      /* 5.9:1 on paper */
+  --paper: #f6f8fa;
   --card: #ffffff;
-  --line: #eadfcb;       /* decorative borders only */
-  --hover: #fffbf4;
-  --press: #fcefd6;
-  --gold: #fec50c;       /* fill, or text on --ink only */
-  --gold-deep: #00728a;  /* links and accent text (turquoise), 5.2:1 on white */
-  --sky: #007f96;        /* white text 4.7:1 */
-  --sky-2: #0596b0;      /* white large text 3.5:1 */
-  --on-sky: #ffffff;
-  --in: #13815a;
-  --out: #c8402e;
+  --line: #e1e6eb;       /* decorative borders only */
+  --hover: #f9fafb;
+  --press: #eef2f5;
+  --gold: #f4b728;       /* Zcash gold: fills, primary button text, number on the dark Total tile */
+  --gold-deep: #8a6200;  /* accent text: links, focus (Zcash gold, dark enough for text: 5.6:1 on white) */
+  --accent-hover: #000000;
+  --night: #0f1a24;      /* dark Total tile and pinned total row */
+  --in: #0f7a3e;
+  --out: #b42318;
   --warn-bg: #fff4d6;
   --warn-line: #e0c06a;
-  --radius: 24px;
-  --radius-s: 14px;
+  --radius: 16px;
+  --radius-s: 12px;
   --control: 44px;
   /* Headings: bold tight sans (team liked it), no web fonts (CSP). */
   --serif: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -59,8 +59,8 @@ a:hover { color: var(--ink); }
 .lang-btn[aria-pressed="true"] { border-color: var(--ink-2); color: var(--ink); background: var(--card); }
 
 .intro { padding: 48px 0 24px; max-width: 70ch; }
-.intro > h2 { font: 600 40px/1.15 var(--serif); margin: 0 0 12px; }
-.intro > p { color: var(--ink-2); font-size: 16px; }
+.intro h2 { font: 600 40px/1.15 var(--serif); margin: 0 0 12px; }
+.intro p { color: var(--ink-2); font-size: 16px; }
 
 h2 { font: 600 20px/1.2 var(--serif); margin: 0; }
 h2:focus { outline: none; }
@@ -243,8 +243,7 @@ select.cat:focus-visible { outline: 2px solid var(--gold-deep); }
   background: transparent; color: var(--muted); cursor: pointer;
 }
 .icon-btn:hover { background: var(--press); color: var(--ink); }
-.badge { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; padding: 2px 8px; border-radius: 4px; font: 600 12px/1.5 var(--sans); background: var(--press); color: var(--ink-2); }
-.badge .icon { width: 14px; height: 14px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font: 600 12px/1.5 var(--sans); background: var(--press); color: var(--ink-2); }
 .badge.warn { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--ink); }
 tr.st-pending td { font-style: italic; }
 tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
@@ -279,132 +278,67 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 
 .foot { color: var(--muted); font-size: 14px; padding-top: 48px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 4px; }
 
-/* ---------- theme: steppe sun (sky band, sun, ornament horizon) ---------- */
-/* clip, not hidden: the sun overhangs the right edge and must not make the page pan sideways. */
-html { overflow-x: clip; }
-body {
-  position: relative; overflow-x: clip;
-  background: linear-gradient(180deg, var(--sky) 0, var(--sky-2) 500px, #7fd6e3 566px, #ffd8a8 600px, #fff1dc 660px, var(--paper) 760px) no-repeat var(--paper);
-}
-/* Sun: gold disc + grain-shaped rays, like the logo and the flag. Decorative only. */
-body::before {
-  content: ""; position: absolute; top: -40px; right: -330px; width: 820px; height: 820px; pointer-events: none;
-  background:
-    radial-gradient(circle, var(--gold) 0 150px, transparent 152px),
-    repeating-conic-gradient(from 0deg, rgba(254, 197, 12, 0.85) 0 3deg, transparent 3deg 11.25deg);
-  -webkit-mask: radial-gradient(circle, #000 0 152px, transparent 153px 172px, #000 174px 290px, transparent 395px);
-  mask: radial-gradient(circle, #000 0 152px, transparent 153px 172px, #000 174px 290px, transparent 395px);
-}
-/* Ornament strip on the horizon. */
-body::after {
-  content: ""; position: absolute; left: 0; right: 0; top: 572px; height: 14px; pointer-events: none;
-  background: radial-gradient(circle at 7px 0, transparent 6px, var(--gold) 6.5px 8px, transparent 8.5px) 0 0 / 28px 14px repeat-x;
-}
-/* Results: lower sky band, tiles sit on the horizon. */
-body:has(.report) {
-  background: linear-gradient(180deg, var(--sky) 0, var(--sky) 160px, var(--sky-2) 290px, #7fd6e3 360px, #ffd8a8 400px, #fff1dc 450px, var(--paper) 560px) no-repeat var(--paper);
-}
-body:has(.report)::before { top: -300px; right: -440px; opacity: 0.85; }
-body:has(.report)::after { top: 392px; }
-
-.top, main, .foot { max-width: 1240px; position: relative; z-index: 1; }
-.logo { display: block; width: 48px; height: 48px; border-radius: 14px; }
-.brand h1, .brand p { color: var(--on-sky); }
-.brand p { opacity: 0.9; }
-.lang-btn { color: var(--on-sky); text-shadow: 0 1px 3px rgba(0, 50, 70, 0.55); }
-.lang-btn[aria-pressed="true"] { text-shadow: none; }
-.lang-btn:hover { background: rgba(255, 255, 255, 0.18); }
-.lang-btn[aria-pressed="true"] { background: var(--card); color: var(--ink); border-color: var(--card); }
-.top :focus-visible, .intro :focus-visible, .result-bar :focus-visible { outline-color: var(--on-sky); }
+/* ---------- theme: turquoise sheet ---------- */
+.top { max-width: none; padding: 16px max(24px, calc((100% - 1192px) / 2)); border-bottom: 1px solid var(--line); background: var(--card); }
+main, .foot { max-width: 1240px; }
+.logo { display: block; width: 48px; height: 48px; border-radius: 50%; background: none; }
+.lang-btn[aria-pressed="true"] { border-color: var(--line); background: var(--paper); }
 
 /* Key screen: headline left, form right. Only while the intro is shown (not during scan or error). */
 main:has(> .intro:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 48px; align-items: start; padding-top: 24px; }
 .intro { padding: 72px 0 0; }
-.intro > h2 { font: 700 64px/1.04 var(--serif); color: var(--on-sky); letter-spacing: -0.035em; margin-bottom: 20px; text-shadow: 0 2px 0 rgba(0, 60, 80, 0.15); }
-.intro > p { color: var(--on-sky); font-size: 19px; font-weight: 600; line-height: 1.6; max-width: 36ch; }
+.intro h2 { font: 700 64px/1.04 var(--serif); letter-spacing: -0.035em; margin-bottom: 20px; }
+.intro p { font-size: 19px; line-height: 1.6; max-width: 36ch; }
+h2, .brand h1 { letter-spacing: -0.02em; }
+.intro .eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 6px 12px 6px 8px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-2); font-size: 14px; font-weight: 600;
+}
+.intro .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.intro .chips li { padding: 6px 12px; border: 1px solid #f4d47a; border-radius: 999px; background: #fff6db; color: #5c4300; font-size: 13px; font-weight: 600; }
+h2[tabindex="-1"]:focus { outline: none; }  /* headings focused by script after a scan: no ring */
 
-.card { border: 0; padding: 32px; box-shadow: 0 30px 80px rgba(0, 70, 90, 0.28); }
+.card { padding: 32px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06); }
 .failure { border: 2px solid var(--out); }
 
-button.primary {
-  background: var(--gold); border: 0; color: var(--ink); border-radius: 999px; padding: 8px 28px;
-  box-shadow: 0 5px 0 #d9a300;
-}
-button.primary:hover { background: #ffd23f; }
-button.primary:active { transform: translateY(3px); box-shadow: 0 2px 0 #d9a300; }
+button.primary { background: var(--night); border-color: var(--night); color: var(--gold); }
+button.primary:hover { background: #000; border-color: #000; }
 button.primary:focus-visible { outline-color: var(--ink); }
-button.secondary { border-radius: 999px; border: 2px solid var(--ink); }
-button.danger { border-radius: 999px; }
-.bar-fill { background: var(--sky); }
+.bar-fill { background: var(--gold); }
 
-.result-bar .source, .result-bar > div > .hint { color: var(--on-sky); }
-.result-bar button.secondary { background: var(--card); border-color: var(--card); }
-.banner { background: rgba(255, 255, 255, 0.96); border: 0; border-left: 6px solid var(--gold); border-radius: 16px; }
-.report > h2:first-child { color: var(--on-sky); font-size: 34px; text-shadow: 0 2px 12px rgba(0, 60, 80, 0.25); }
-.report > h2, .months h2 { font-size: 28px; letter-spacing: -0.02em; }
-h2, .brand h1 { letter-spacing: -0.02em; }
-.tile { border: 0; border-radius: 22px; padding: 20px; box-shadow: 0 14px 40px rgba(0, 70, 90, 0.18); }
-.tile.in { background: #e3f8ee; }
-.tile.out { background: #ffe7e1; }
-.tile.fee { background: #eaf3ff; }
-.tile.net { background: var(--gold); border: 0; }
-.tile.net .label, .tile.net .zec, .tile.net .zec .unit, .tile.net .fiat { color: var(--ink); }
+.banner { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); }
+.report > h2, .months h2 { font-size: 28px; }
 .tile .zec { font-size: 24px; }
-.tile.net .zec { font-size: 34px; }
-.table-wrap { border: 0; box-shadow: 0 14px 40px rgba(0, 70, 90, 0.12); }
-thead th { background: var(--ink); color: #bfeff7; }
-
-/* ---------- wide screens: privacy picture under the headline (left column) ---------- */
-.intro[hidden] + .form-col { margin-top: 32px; }
-.privacy-aside { display: none; }
-.privacy-aside .flow { grid-template-columns: 1fr; }
-.privacy-aside .flow-arrow { justify-self: center; transform: rotate(90deg); }
-.privacy-aside h2 { margin-bottom: 4px; font-size: 20px; color: var(--ink); text-shadow: none; }
-.flow-wrap p { font-size: 14px; }
-@media (min-width: 1100px) {
-  .privacy-aside { display: block; margin-top: 40px; max-width: 560px; }
-  .privacy-details { display: none; }
-  .form-col > .progress, .form-col > .failure { margin-top: 0; }
-}
+.tile.net { background: var(--night); border: 0; box-shadow: inset 0 3px 0 var(--gold); }
+.tile.net .label, .tile.net .fiat, .tile.net .fiat.kzt, .tile.net .zec .unit { color: #fff; }
+.tile.net .zec { font-size: 34px; color: var(--gold); }
+thead th { background: #f1f4f7; }
+/* Pinned "Total for period" row: dark like the Total tile, so it never reads as overlapping the last row. */
+tfoot th, tfoot td { background: var(--night); color: #fff; border-top: 0; box-shadow: 0 -10px 18px -6px rgba(15, 26, 36, 0.25); }
+tfoot th *, tfoot td * { color: inherit; }
+tfoot .fiat-pair > .muted { color: #c9d3dc; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 1000px) {
   main:has(> .intro:not([hidden])) { grid-template-columns: 1fr; gap: 24px; }
   .intro { padding-top: 32px; }
-  .intro > h2 { font-size: 44px; }
-  body::before { transform: scale(0.65); transform-origin: 100% 0; }
+  .intro h2 { font-size: 44px; }
 }
 @media (max-width: 760px) {
-  body:has(.report) { background: linear-gradient(180deg, var(--sky) 0, var(--sky) 120px, #7fd6e3 200px, #ffd8a8 230px, #fff1dc 270px, var(--paper) 340px) no-repeat var(--paper); }
-  body:has(.report)::after { top: 226px; }
-  .report > h2:first-child { color: var(--ink); text-shadow: none; font-size: 28px; }
+  .report > h2:first-child { font-size: 28px; }
   .tile .zec { font-size: 18px; }
   .tile.net .zec { font-size: 26px; }
-  .intro > h2 { text-shadow: none; }
-  body::before { transform: scale(0.5); }
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .tile.net { grid-column: 1 / -1; }
   .intro { padding-top: 24px; }
-  .intro > h2 { font-size: 34px; }
+  .intro h2 { font-size: 34px; }
+  .intro .chips { display: none; }
   .flow { grid-template-columns: 1fr; }
   .flow-arrow { justify-self: center; transform: rotate(90deg); }
   .csv { align-items: stretch; }
 }
 @media (max-width: 599px) {
   :root { --control: 48px; }
-  /* Keep "Scan" above the fold on a 390×844 phone (A3): one-line header, no lead paragraph. */
-  .top { flex-wrap: nowrap; padding-top: 16px; }
-  .brand p { display: none; }
-  .brand h1 { font-size: 16px; }
-  .lang { gap: 0; }
-  .lang-btn { min-width: 44px; padding: 0 8px; }
-  .intro { padding: 8px 0 12px; }
-  .intro > h2 { font-size: 30px; margin-bottom: 0; }
-  .intro > p { display: none; }
-  .key-form { gap: 16px; }
-  .key-form details.more { margin-top: -8px; }
-  .tile .zec { font-size: 16px; }
-  .tile.net .zec { font-size: 28px; }
   .top, main, .foot { padding-left: 16px; padding-right: 16px; }
   .card { padding: 16px; }
   .form-actions { flex-direction: column-reverse; }   /* primary on top (B5) */
@@ -428,8 +362,8 @@ thead th { background: var(--ink); color: #bfeff7; }
 
 @media print {
   html, body { background: #fff; }
-  body::before, body::after { display: none; }
-  .brand h1, .brand p, .intro > h2, .intro > p, .report > h2:first-child, .result-bar .source { color: var(--ink); text-shadow: none; }
+  .tile.net, tfoot th, tfoot td { background: #fff; color: var(--ink); box-shadow: none; }
+  .tile.net .zec { color: var(--ink); }
   .top .lang, .result-bar .actions, .toolbar, .foot, .icon-btn, .toast { display: none !important; }
   select.cat { appearance: none; border: 0; padding: 0; }
   .table-wrap { border: 0; overflow: visible; max-height: none; }
@@ -453,3 +387,7 @@ thead th { background: var(--ink); color: #bfeff7; }
   .print-tax .tax .hint { max-width: none; }
   .print-tax .logo { background: white; color: var(--ink); border: 1px solid var(--ink); }
 }
+
+/* Netlify injects a badge iframe (#nl-badge-frame) with an inline script that our CSP blocks,
+   which left an empty grey box with a broken-page icon under the footer. Hide it. */
+#nl-badge-frame { display: none !important; }

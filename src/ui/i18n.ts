@@ -17,8 +17,11 @@ const en = {
   'brand.tagline': 'Private books for shielded money',
   'lang.label': 'Interface language',
 
+  'intro.eyebrow': 'For Zcash shielded wallets',
+  'intro.chip.any': 'Any Zcash wallet',
+  'intro.chip.ufvk': 'Unified viewing key',
   'intro.title': 'Accountant-ready books from a Zcash viewing key',
-  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the KZT and USD value on the day. Export to CSV for your accountant.',
+  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the USD and KZT value on the day. Export to CSV for your accountant.',
 
   'key.label': 'Viewing key (UFVK)',
   'key.what': 'What is a UFVK?',
@@ -154,9 +157,9 @@ const en = {
   'col.type': 'Type',
   'col.amount': 'Amount, ZEC',
   'col.usd': 'Amount, USD',
-  'col.fiat': 'Amount, KZT / USD',
-  'col.incomeFiat': 'Income, KZT / USD',
-  'col.expenseFiat': 'Expenses, KZT / USD',
+  'col.fiat': 'Amount, USD / KZT',
+  'col.incomeFiat': 'Income, USD / KZT',
+  'col.expenseFiat': 'Expenses, USD / KZT',
   'col.fee': 'Fee, ZEC',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
@@ -203,6 +206,9 @@ const ru: Dict = {
   'brand.tagline': 'Приватная бухгалтерия для shielded ZEC',
   'lang.label': 'Язык интерфейса',
 
+  'intro.eyebrow': 'Для shielded-кошельков Zcash',
+  'intro.chip.any': 'Любой кошелёк Zcash',
+  'intro.chip.ufvk': 'Unified viewing key',
   'intro.title': 'Бухгалтерский журнал по ключу просмотра Zcash',
   'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, курс KZT и USD на день операции. Выгрузка CSV для бухгалтера.',
 
@@ -386,6 +392,9 @@ const kk: Dict = {
   'brand.tagline': 'Shielded ZEC үшін жеке бухгалтерия',
   'lang.label': 'Интерфейс тілі',
 
+  'intro.eyebrow': 'Zcash shielded әмияндары үшін',
+  'intro.chip.any': 'Кез келген Zcash әмияны',
+  'intro.chip.ufvk': 'Unified viewing key',
   'intro.title': 'Zcash көру кілті бойынша бухгалтерлік журнал',
   'intro.lead': 'Кіріс, шығыс және комиссия. Қайтарым нақты шығыстан бөлек, мемо төлем мақсаты ретінде, операция күнгі KZT және USD бағамы. Бухгалтерге CSV жүктеу.',
 

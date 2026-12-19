@@ -406,8 +406,11 @@ export function mountApp(root: HTMLElement) {
       flowDiagram(),
     );
     const intro = h('section', { class: 'intro', hidden: !!(busy || failure) },
+      h('p', { class: 'eyebrow' }, h('img', { src: '/logo.svg', alt: '', width: '20', height: '20' }), t('intro.eyebrow')),
       h('h2', { id: 'intro-title' }, t('intro.title')),
       h('p', {}, t('intro.lead')),
+      h('ul', { class: 'chips', 'aria-label': 'Zcash' },
+        ...['Orchard', 'Sapling', t('intro.chip.ufvk'), t('intro.chip.any')].map((c) => h('li', {}, c))),
       aside,
     );
     const col = h('div', { class: 'form-col' });
@@ -634,8 +637,10 @@ export function mountApp(root: HTMLElement) {
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        h('span', { class: 'fiat kzt' }, fmtKzt(kzt)),
-        h('span', { class: 'fiat' }, fmtUsd(usd)),
+        // International readers (English) see USD first, Kazakh and Russian readers KZT first.
+        ...(usdFirst()
+          ? [h('span', { class: 'fiat kzt' }, fmtUsd(usd)), h('span', { class: 'fiat' }, fmtKzt(kzt))]
+          : [h('span', { class: 'fiat kzt' }, fmtKzt(kzt)), h('span', { class: 'fiat' }, fmtUsd(usd))]),
       );
     const cents = (n: number) => Math.round(n * 100) / 100;
     const missing = r.rows.filter(row =>
@@ -758,10 +763,15 @@ export function mountApp(root: HTMLElement) {
 /** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
 function fiatCell(kzt: number | null, usd: number | null): HTMLElement {
   if (kzt == null && usd == null) return h('span', {}, '—');
+  const k = kzt != null ? fmtKzt(kzt) : '—';
+  const u = usd != null ? fmtUsd(usd) : '—';
   return h('span', { class: 'fiat-pair' },
-    h('span', {}, kzt != null ? fmtKzt(kzt) : '—'),
-    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
+    h('span', {}, usdFirst() ? u : k),
+    h('span', { class: 'muted' }, usdFirst() ? k : u));
 }
+
+/** English is the international version: USD leads, KZT second. */
+function usdFirst(): boolean { return getLang() === 'en'; }
 
 /**
  * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
