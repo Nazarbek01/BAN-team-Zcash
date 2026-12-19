@@ -65,8 +65,13 @@ maintaining**. Every change must move a score below; if it moves none, skip it.
 (PLAN.md §3). After freeze (Sun 12:00 UTC+5) only bugs, copy and docs.
 
 ## 1. How judges will test us
-Judges are Zcash ecosystem builders (check buildz.cash for the final list; we have not
-verified names). Expect them to: paste the test viewing key from the README and **check
+Judges (buildz.cash, fetched Dec 19): Adrian Brink (Anoma), Blake Benthall (Overpay.com),
+Edickson González (Zingo Labs), iBek Esengulov (Unstoppable), Jack Gilcrest (Mach 34),
+Julian Abraham (ZcashMe), Mark Henderson (Shielded Labs), Samuel Akinosho (Project Tachyon),
+Tom Zarebczan, Tommi Niemi (Rotko Networks). Wallet builders, protocol people, payment
+products and infra operators: they know change, fees, pools and lightwalletd in depth.
+**Ties are broken by Use of Zcash, then Functionality**, so Zcash depth matters most.
+Expect them to: paste the test viewing key from the README and **check
 the numbers** (they spot change counted as income instantly); open DevTools → Network to
 **verify the key never leaves the browser**; skim our WebZjs patch; ask "why not just my
 wallet's history export?" Our answer: *wallet exports list transfers; we give books*
