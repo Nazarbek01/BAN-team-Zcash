@@ -1,5 +1,5 @@
 diff --git a/crates/webzjs-wallet/src/bindgen/transaction_history.rs b/crates/webzjs-wallet/src/bindgen/transaction_history.rs
-index 85efabb..0138083 100644
+index 85efabb..bb03248 100644
 --- a/crates/webzjs-wallet/src/bindgen/transaction_history.rs
 +++ b/crates/webzjs-wallet/src/bindgen/transaction_history.rs
 @@ -4,7 +4,7 @@
@@ -11,13 +11,59 @@ index 85efabb..0138083 100644
  use zcash_client_memory::MemoryWalletDb;
  use zcash_protocol::consensus::BlockHeight;
  use zcash_protocol::TxId;
-@@ -326,6 +326,24 @@ pub fn extract_transaction_history(
+@@ -148,6 +148,10 @@ impl TransactionHistoryResponse {
+ struct TxAccumulator {
+     received_value: u64,
+     sent_value: u64,
++    /// Zcash Ledger: outputs this wallet created for other people.
++    sent_external: u64,
++    /// Zcash Ledger: outputs this wallet created for itself (change, pool moves).
++    sent_internal: u64,
+     fee: Option<u64>,
+     memos: Vec<String>,
+     pools: std::collections::HashSet<String>,
+@@ -220,6 +224,13 @@ pub fn extract_transaction_history(
+ 
+         // Add sent value
+         entry.sent_value += sent_note.value().into_u64();
++        match sent_note.to() {
++            zcash_client_backend::wallet::Recipient::External { .. }
++            | zcash_client_backend::wallet::Recipient::EphemeralTransparent { .. } => {
++                entry.sent_external += sent_note.value().into_u64()
++            }
++            _ => entry.sent_internal += sent_note.value().into_u64(),
++        }
+ 
+         // Determine pool from recipient
+         let pool = match sent_note.to() {
+@@ -276,8 +287,19 @@ pub fn extract_transaction_history(
+         .map(|(txid, acc)| {
+             let net_value = acc.received_value as i64 - acc.sent_value as i64;
+ 
++            // Zcash Ledger: when outgoing notes were recovered (we funded the tx),
++            // classify from what went to other people, not from the net value, so
++            // change is never counted as income and the fee is reported apart.
++            let funded_by_us = acc.sent_external + acc.sent_internal > 0;
++
+             // Determine transaction type
+-            let tx_type = if net_value > 0 {
++            let tx_type = if funded_by_us {
++                if acc.sent_external > 0 {
++                    TransactionType::Sent
++                } else {
++                    TransactionType::Shielded
++                }
++            } else if net_value > 0 {
+                 TransactionType::Received
+             } else if net_value < 0 {
+                 TransactionType::Sent
+@@ -326,6 +348,24 @@ pub fn extract_transaction_history(
                  _ => TransactionStatusType::Pending,
              };
  
 +            // Zcash Ledger: fee is only known (and only ours) when we created the tx,
 +            // i.e. outgoing notes were recovered, and the full tx is stored.
-+            let fee = if acc.sent_value > 0 {
++            let fee = if funded_by_us {
 +                db.get_transaction(txid)
 +                    .ok()
 +                    .flatten()
@@ -36,16 +82,26 @@ index 85efabb..0138083 100644
              // Combine memos
              let memo = if acc.memos.is_empty() {
                  None
-@@ -340,13 +358,13 @@ pub fn extract_transaction_history(
+@@ -340,13 +380,20 @@ pub fn extract_transaction_history(
                  .map(|t| t as u64);
  
              TransactionHistoryEntry {
 -                txid: hex::encode(txid.as_ref()),
 +                txid: txid.to_string(),
                  tx_type,
-                 value: match tx_type {
-                     TransactionType::Shielded => acc.received_value as i64,
-                     _ => net_value,
+-                value: match tx_type {
+-                    TransactionType::Shielded => acc.received_value as i64,
+-                    _ => net_value,
++                value: if funded_by_us {
++                    match tx_type {
++                        TransactionType::Sent => -(acc.sent_external as i64),
++                        _ => acc.sent_internal as i64,
++                    }
++                } else {
++                    match tx_type {
++                        TransactionType::Shielded => acc.received_value as i64,
++                        _ => net_value,
++                    }
                  },
 -                fee: acc.fee,
 +                fee,
