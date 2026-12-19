@@ -1,6 +1,6 @@
 /* Zcash Ledger UI styles. Rules: src/ui/CLAUDE.md and src/ui/DESIGN-RULES.md. */
-/* Theme "Turquoise sheet" (chosen by Назар, Dec 19, after 10 critic reviews): cool near-white page,
-   white header, one deep turquoise accent from the logo, dark "Total" tile with a gold number. */
+/* Theme "Zcash sheet" (chosen by Назар, Dec 19, after 10 critic reviews): cool near-white page,
+   white header, Zcash gold and black as the only accent, gold coin logo, dark "Total" tile with a gold number. */
 :root {
   --ink: #0f1a24;
   --ink-2: #334150;
@@ -10,9 +10,9 @@
   --line: #e1e6eb;       /* decorative borders only */
   --hover: #f9fafb;
   --press: #eef2f5;
-  --gold: #fec50c;       /* logo and the number on the dark Total tile only */
-  --gold-deep: #0b6e85;  /* accent: links, focus, primary button (5.9:1 on white) */
-  --accent-hover: #095b6e;
+  --gold: #f4b728;       /* Zcash gold: fills, primary button text, number on the dark Total tile */
+  --gold-deep: #8a6200;  /* accent text: links, focus (Zcash gold, dark enough for text: 5.6:1 on white) */
+  --accent-hover: #000000;
   --night: #0f1a24;      /* dark Total tile and pinned total row */
   --in: #0f7a3e;
   --out: #b42318;
@@ -290,20 +290,26 @@ main:has(> .intro:not([hidden])) { display: grid; grid-template-columns: minmax(
 .intro h2 { font: 700 64px/1.04 var(--serif); letter-spacing: -0.035em; margin-bottom: 20px; }
 .intro p { font-size: 19px; line-height: 1.6; max-width: 36ch; }
 h2, .brand h1 { letter-spacing: -0.02em; }
+.intro .eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 6px 12px 6px 8px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-2); font-size: 14px; font-weight: 600;
+}
+.intro .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.intro .chips li { padding: 6px 12px; border: 1px solid #f4d47a; border-radius: 999px; background: #fff6db; color: #5c4300; font-size: 13px; font-weight: 600; }
 h2[tabindex="-1"]:focus { outline: none; }  /* headings focused by script after a scan: no ring */
 
 .card { padding: 32px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06); }
 .failure { border: 2px solid var(--out); }
 
-button.primary { background: var(--gold-deep); border-color: var(--gold-deep); color: #fff; }
-button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary { background: var(--night); border-color: var(--night); color: var(--gold); }
+button.primary:hover { background: #000; border-color: #000; }
 button.primary:focus-visible { outline-color: var(--ink); }
-.bar-fill { background: var(--gold-deep); }
+.bar-fill { background: var(--gold); }
 
-.banner { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold-deep); }
+.banner { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); }
 .report > h2, .months h2 { font-size: 28px; }
 .tile .zec { font-size: 24px; }
-.tile.net { background: var(--night); border: 0; }
+.tile.net { background: var(--night); border: 0; box-shadow: inset 0 3px 0 var(--gold); }
 .tile.net .label, .tile.net .fiat, .tile.net .fiat.kzt, .tile.net .zec .unit { color: #fff; }
 .tile.net .zec { font-size: 34px; color: var(--gold); }
 thead th { background: #f1f4f7; }
@@ -326,6 +332,7 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
   .tile.net { grid-column: 1 / -1; }
   .intro { padding-top: 24px; }
   .intro h2 { font-size: 34px; }
+  .intro .chips { display: none; }
   .flow { grid-template-columns: 1fr; }
   .flow-arrow { justify-self: center; transform: rotate(90deg); }
   .csv { align-items: stretch; }

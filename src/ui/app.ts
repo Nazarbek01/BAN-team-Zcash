@@ -399,8 +399,11 @@ export function mountApp(root: HTMLElement) {
 
     // While scanning or after a failure, that card goes first so it is visible without scrolling (A3, E1).
     const intro = h('section', { class: 'intro', hidden: !!(busy || failure) },
+      h('p', { class: 'eyebrow' }, h('img', { src: '/logo.svg', alt: '', width: '20', height: '20' }), t('intro.eyebrow')),
       h('h2', { id: 'intro-title' }, t('intro.title')),
       h('p', {}, t('intro.lead')),
+      h('ul', { class: 'chips', 'aria-label': 'Zcash' },
+        ...['Orchard', 'Sapling', t('intro.chip.ufvk'), t('intro.chip.any')].map((c) => h('li', {}, c))),
     );
     const out: HTMLElement[] = [intro];
     if (busy) out.push(progressCard());
