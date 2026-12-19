@@ -12,12 +12,12 @@ Built at **Zcash Build Weekend 2026** (track: Payments, Finance & Commerce).
 
 ## 1. Team
 
-| Name | Role | Telegram |
+| Name | Role | What they build |
 |---|---|---|
-| _TODO_ | Chain scanning (WebZjs / WASM) | |
-| _TODO_ | Ledger logic, prices, CSV | |
-| _TODO_ | UI | |
-| _TODO_ | README, demo, deployment, QA | |
+| **Бека** | Chain scanning | WebZjs WASM build, viewing-key sync, transaction enhancement patch |
+| **Ерхан** | Ledger | Income / expense / fee classification, USD prices, CSV export, tests |
+| **Арсен** | UI | Web interface, sample mode, backup WASM build |
+| **Назар** | Captain | Test wallet, integration, deployment, README, demo video, submission |
 
 ## 2. Project description
 
