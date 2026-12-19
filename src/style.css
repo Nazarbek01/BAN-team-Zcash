@@ -380,3 +380,7 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
   .print-tax .tax .hint { max-width: none; }
   .print-tax .logo { background: white; color: var(--ink); border: 1px solid var(--ink); }
 }
+
+/* Netlify injects a badge iframe (#nl-badge-frame) with an inline script that our CSP blocks,
+   which left an empty grey box with a broken-page icon under the footer. Hide it. */
+#nl-badge-frame { display: none !important; }
