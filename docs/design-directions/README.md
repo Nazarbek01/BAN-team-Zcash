@@ -12,7 +12,7 @@ White page, one grotesk (Golos Text), a very large headline and one large KZT am
 hero of the screen. Pale green and red tags for income and expense, 1px borders, 6px radius,
 one staggered fade-in that is switched off under `prefers-reduced-motion`.
 
-Why recommended: all five design skills point to it (see below), it has the best contrast,
+Why recommended: the design skills point to it (see below), it has the best contrast,
 reads well on video, and new colors and a logo drop in without redesign.
 
 | 1920×1080 | Phone 390 |
@@ -57,10 +57,33 @@ All directions keep `src/ui/DESIGN-RULES.md`: contrast ≥ 4.5:1, controls ≥ 4
 button per screen, key masked, Kazakh glyphs covered by the chosen fonts (Golos Text,
 Source Serif 4, IBM Plex Mono; self-hosted, no font CDN because of the CSP).
 
-References (described from knowledge, the sandbox could not open them): Wise (huge grotesk
-headline, plain words), Mercury (calm banking palette, big numbers), Ramp and Puzzle (dense
-clean accounting tables), Stripe Press (type as the hero), Linear (one accent, exact grid),
-Klim Type Foundry (typography without decoration), z.cash and Zashi (Zcash gold accent).
+## More skills found and read (beyond Arsen's list)
+
+| Skill | Source | What we took | Safety |
+|---|---|---|---|
+| data-dense-design | [sickn33/agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills/tree/HEAD/plugins/agentic-awesome-skills-claude/skills/design-it/data-dense-design) | Tabular lining numerals so digits align, right-aligned amounts, 1px rules, muted red and green. Its tiny 11px type and dark-only advice were rejected (DESIGN-RULES needs ≥ 14px and contrast). | Text only |
+| typography | [bencium/bencium-marketplace](https://github.com/bencium/bencium-marketplace) (after Butterick's *Practical Typography*) | Real minus sign for negatives, non-breaking space before ₸ and $, no all caps, one space after punctuation. | Text only |
+| design-audit | same repo | Phased audit plan for the implementation pass. | Text only |
+| hue | [dominikmartn/hue](https://github.com/dominikmartn/hue) | Method: write the chosen direction down as a design spec so every session draws the same UI. | Text only, has its own prompt-injection note |
+| AccessLint | [accesslint/claude-marketplace](https://github.com/accesslint/claude-marketplace) | Contrast and keyboard checks after implementation. | Runs an npx MCP server: **not installed**, we use Playwright checks instead |
+
+Overview article used to find them: [Snyk, top Claude skills for UI/UX](https://snyk.io/articles/top-claude-skills-ui-ux-engineers/).
+
+## References and what each gave
+
+Honesty note: the build sandbox cannot open these sites in a browser and the Chrome
+connection failed, so **none were seen live as screenshots**. Pages marked "read" were
+fetched as text on 19 Dec 2026; the rest are from articles or memory.
+
+| Site | Seen how | Taken into the directions |
+|---|---|---|
+| [Wise](https://wise.com/) | read | The calculator spells out "you send / fee / recipient gets". Direction B now shows the same breakdown under the big amount: received, change (not income), NBK rate. |
+| [Mercury](https://mercury.com/) | read | Very short hero headline + one field + one primary button; big numbers with plain units. |
+| [Puzzle](https://puzzle.io/) | read | Accounting product: stat tiles (Cash, Burn, Runway) above the detail. Our tiles: Income, Expense, Fee, Net. |
+| [Ramp](https://ramp.com/), [Stripe](https://stripe.com/), [Revolut](https://www.revolut.com/) | article ([Blend](https://www.blendb2b.com/blog/best-fintech-website-examples)) | Show the real product UI in the hero instead of illustrations; generous white space; one accent colour reserved for actions. |
+| [Algorand](https://algorand.co/) | article (Blend) | Live chain numbers as proof; strict grid. Idea for later: show current block height while scanning. |
+| Stripe Press, Linear, Klim Type Foundry | memory | Type as the hero, one accent, exact grid. |
+| z.cash / Zashi (now [Zodl](https://zodl.com/zashi-is-becoming-zodl)) | memory | Zcash gold as the single recognisable accent. |
 
 The mockup HTML is `mockups/body.html` with one of `a.css`, `b.css`, `c.css`; fonts are not
 committed here, so it falls back to system fonts if opened directly.

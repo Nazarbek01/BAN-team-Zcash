@@ -43,3 +43,6 @@ tfoot td{font-weight:700;font-size:18px;border-top:2px solid var(--ink)}
 @keyframes rise{to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.sheet,.tile{animation:none;opacity:1;transform:none}}
 .logo{background:none}
+td,th,.z,.f,.u,.big,dd{font-variant-numeric:tabular-nums lining-nums}
+.calc{margin:0 0 20px;padding:12px 0;border-top:1px solid var(--line);display:grid;gap:4px}
+.calc div{display:flex;justify-content:space-between;font-size:15px}.calc dt{color:var(--ink2)}.calc dd{margin:0;font-weight:600}
