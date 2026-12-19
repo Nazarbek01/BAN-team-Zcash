@@ -510,6 +510,18 @@ export function mountApp(root: HTMLElement) {
     from.addEventListener('change', onFilter);
     to.addEventListener('change', onFilter);
 
+    // Reset: the two dates fly into the button and turn into a bin for a moment.
+    const resetBtn = h('button', { type: 'button', class: 'text reset' },
+      h('span', { class: 'reset-label' }, t('filter.reset')), icon('trash'));
+    resetBtn.addEventListener('click', () => {
+      const values = [from, to].filter((i) => i.value);
+      const animate = values.length > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (animate) flyIntoBin(values, resetBtn);
+      from.value = to.value = '';
+      // Repaint after the dates land, so the table does not jump while they fly.
+      if (animate) setTimeout(onFilter, 520); else onFilter();
+    });
+
     reportEl = h('div', { class: 'report' });
     const out: HTMLElement[] = [
       h('div', { class: 'result-bar' },
@@ -534,10 +546,7 @@ export function mountApp(root: HTMLElement) {
           from,
           h('span', { class: 'dash', 'aria-hidden': 'true' }, '–'),
           to,
-          h('button', {
-            type: 'button', class: 'text',
-            onclick: () => { from.value = to.value = ''; onFilter(); },
-          }, t('filter.reset')),
+          resetBtn,
         ),
       ),
       currencyPicker(),
@@ -824,4 +833,30 @@ async function samplePrices(): Promise<DailyPrices> {
   }
   // Other currencies: the real USD/X rate of that day applied to the illustrative ZEC/USD.
   return withFx(Object.assign(usd, { [FIAT]: { USD: { ...SAMPLE_PRICES }, KZT: kzt } }), real[USD_FX] ?? {});
+}
+
+/** Short animation for "Reset period": each date shrinks into a dot that lands on the button, which shows a bin. */
+function flyIntoBin(inputs: HTMLInputElement[], button: HTMLElement) {
+  const target = button.getBoundingClientRect();
+  const tx = target.left + target.width / 2;
+  const ty = target.top + target.height / 2;
+  for (const input of inputs) {
+    const box = input.getBoundingClientRect();
+    const ghost = h('span', { class: 'date-ghost', 'aria-hidden': 'true' }, fmtDate(input.value));
+    ghost.style.left = `${box.left + 12}px`;
+    ghost.style.top = `${box.top + box.height / 2}px`;
+    document.body.append(ghost);
+    const g = ghost.getBoundingClientRect();
+    const dx = tx - (g.left + g.width / 2);
+    const dy = ty - (g.top + g.height / 2);
+    ghost.animate([
+      { transform: 'translate(0, -50%) scale(1)', opacity: 1, borderRadius: '8px' },
+      { transform: `translate(${dx * 0.6}px, calc(-50% + ${dy * 0.6 - 18}px)) scale(0.5)`, opacity: 1, offset: 0.6 },
+      { transform: `translate(${dx}px, calc(-50% + ${dy}px)) scale(0.08)`, opacity: 0.2, borderRadius: '50%' },
+    ], { duration: 520, easing: 'cubic-bezier(.5,0,.3,1)' }).finished.finally(() => ghost.remove());
+  }
+  button.classList.remove('binning');
+  void button.offsetWidth; // restart the animation if clicked twice
+  button.classList.add('binning');
+  setTimeout(() => button.classList.remove('binning'), 1100);
 }

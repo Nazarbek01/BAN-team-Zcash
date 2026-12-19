@@ -203,6 +203,17 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
 .tool .hint { margin: 0; font-size: 13px; line-height: 18px; }
 .period input { width: 160px; }
 .period .dash { color: var(--ink-2); }
+.reset { position: relative; }
+.reset .icon { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0; transform: scale(0.4); transition: opacity .18s, transform .18s; }
+.reset-label { display: inline-block; transition: opacity .18s, transform .18s; }
+.reset.binning .reset-label { opacity: 0; transform: scale(0.6); }
+.reset.binning .icon { opacity: 1; transform: scale(1); animation: bin-gulp .3s .45s ease-out; }
+@keyframes bin-gulp { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-8deg); } 70% { transform: scale(0.95) rotate(4deg); } }
+.date-ghost { position: fixed; z-index: 50; pointer-events: none; padding: 4px 10px; border-radius: 8px;
+  background: var(--ink); color: var(--gold); font: 600 14px/1.2 var(--sans); white-space: nowrap;
+  transform: translate(0, -50%); }
 .currency { max-width: 280px; }
 .currency select {
   height: var(--control); padding: 0 44px 0 12px; min-width: 220px; color: inherit;
