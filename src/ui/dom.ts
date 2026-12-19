@@ -48,7 +48,7 @@ export function icon(name: keyof typeof ICONS): SVGSVGElement {
   return svg;
 }
 
-export function download(filename: string, content: string, mime: string) {
+export function download(filename: string, content: string | Uint8Array<ArrayBuffer>, mime: string) {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
   const a = h('a', { href: url, download: filename });
   document.body.append(a);

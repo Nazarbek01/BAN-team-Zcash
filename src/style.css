@@ -195,21 +195,22 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
 .tile.net .zec { font-size: 28px; line-height: 1.15; }
 .tiles .span { grid-column: 1 / -1; }
 
-.toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-top: 24px; }
-.period { border: 0; padding: 0; margin: 0; min-width: 0; }
-.period legend { padding: 0; margin-bottom: 6px; }
-.period-fields { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-.period-fields label { font-weight: 400; color: var(--ink-2); display: block; margin-bottom: 4px; }
-.period input { width: 170px; }
-.csv { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.currency { display: flex; flex-direction: column; gap: 4px; max-width: 260px; }
-.currency label { font-weight: 600; }
+.toolbar { display: flex; align-items: flex-start; gap: 16px 32px; flex-wrap: wrap; margin-top: 24px; }
+/* Every group: label row, control row (same height), optional hint. Rows line up across groups. */
+.tool { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tool-label { display: block; margin: 0; font-size: 15px; font-weight: 600; line-height: 20px; color: var(--ink); }
+.tool-row { display: flex; align-items: center; gap: 8px; min-height: var(--control); flex-wrap: wrap; }
+.tool .hint { margin: 0; font-size: 13px; line-height: 18px; }
+.period input { width: 160px; }
+.period .dash { color: var(--ink-2); }
+.currency { max-width: 280px; }
 .currency select {
-  height: var(--control); padding: 0 12px; background: var(--card);
+  height: var(--control); padding: 0 12px; background: var(--card); min-width: 220px;
   border: 1px solid var(--muted); border-radius: var(--radius-s);
 }
 .currency select:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 1px; }
-.currency .hint { margin: 0; font-size: 13px; }
+.export { margin-left: auto; align-items: flex-end; }
+.export .tool-row button { min-width: 96px; }
 
 /* ---------- tables ---------- */
 .table-wrap {
@@ -343,7 +344,7 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
   .intro .chips { display: none; }
   .flow { grid-template-columns: 1fr; }
   .flow-arrow { justify-self: center; transform: rotate(90deg); }
-  .csv { align-items: stretch; }
+  .export { margin-left: 0; align-items: flex-start; }
 }
 @media (max-width: 599px) {
   :root { --control: 48px; }
@@ -352,14 +353,19 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
   .form-actions { flex-direction: column-reverse; }   /* primary on top (B5) */
   .form-actions > button { width: 100%; }
   .toolbar { flex-direction: column; align-items: stretch; }
-  .csv button { width: 100%; }
+  .tool, .currency { max-width: none; }
+  .export .tool-row button { flex: 1; }
+  .currency select { width: 100%; }
   .tax-switch, .tax .actions { width: 100%; }
   .tax button { flex: 1; }
   .tax .actions button { padding: 0 8px; }
   .tax .num { padding: 4px 8px; }
   .tax-heading h2 { font-size: 20px; }
-  .period input { width: 100%; }
-  .period-fields > div { flex: 1 1 140px; }
+  .toolbar > .tool { width: 100%; }
+  .export { align-items: stretch; }
+  .period .tool-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .period input { width: 100%; min-width: 0; }
+  .period .text { grid-column: 1 / -1; justify-self: start; }
   .result-bar { padding-top: 24px; }
 }
 

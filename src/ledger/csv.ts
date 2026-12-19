@@ -1,4 +1,5 @@
 import type { Currency, LedgerReport, LedgerRow, Network } from '../types';
+import type { NumberFormat, Sheet } from './xlsx';
 import type { PricedRow } from './report';
 
 /** USD columns always; the chosen currency gets its own pair (price_eur, amount_eur...) unless it is USD. */
@@ -38,4 +39,30 @@ export function toCsv(report: LedgerReport & { currency?: Currency }, _network?:
   const names = headers(currency);
   const lines = [names.join(','), ...report.rows.map((row) => csvRow(row, currency, names))];
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Same columns as the CSV, as an Excel sheet: numbers stay numbers (8 decimals for ZEC),
+ * text stays text. Opens in columns in any Excel locale, unlike a comma CSV.
+ */
+export function ledgerSheet(report: LedgerReport & { currency?: Currency }): Sheet {
+  const currency = report.currency ?? 'USD';
+  const names = headers(currency);
+  const local: NumberFormat[] = currency === 'USD' ? [] : ['rate', 'money'];
+  const formats: NumberFormat[] = ['text', 'text', 'zec', 'zec', 'money', 'money', ...local,
+    'text', 'text', 'int', 'text', 'text', 'text', 'text'];
+  const widths = [12, 10, 14, 12, 11, 12, ...(currency === 'USD' ? [] : [13, 14]), 32, 66, 10, 10, 11, 10, 10];
+  const rows = report.rows.map((row: LedgerRow & Partial<PricedRow>) => [
+    row.date, row.category, round(row.amountZec, 8),
+    row.feeKnown === false ? null : round(row.feeZec, 8),
+    round(row.priceUsd, 2), round(row.amountUsd, 2),
+    ...(currency === 'USD' ? [] : [round(row.priceFiat, 4), round(row.amountFiat, 2)]),
+    row.memo, row.txid, row.height, row.pool, row.status, String(row.complete),
+    row.provisionalPrice ? 'true' : '',
+  ]);
+  return { name: 'Zcash Ledger', headers: names, formats, rows, widths };
+}
+
+function round(n: number | null | undefined, digits: number): number | null {
+  return n == null || !Number.isFinite(n) ? null : Number(n.toFixed(digits));
 }

@@ -1,3 +1,4 @@
+import type { NumberFormat, Sheet } from './xlsx';
 import type { PricedRow } from './report';
 
 export type Grouping = 'month' | 'year';
@@ -107,4 +108,22 @@ export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample =
     ].join(delimiter));
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+/** The same table as toTaxCsv, as an Excel sheet: real numbers, opens in columns in any locale. */
+export function taxSheet(report: TaxReport, lang: keyof typeof headers, sample = false, currency = 'KZT'): Sheet {
+  const names = headers[lang].map((name) => name.replace(/ KZT$/, ` ${currency}`));
+  const money = (v: number | null) => v == null ? null : Number(v.toFixed(2));
+  const rows = report.periods.map((row) => {
+    const [year, month] = row.period.split('-');
+    return [
+      Number(year), month ? Number(month) : null, row.firstDate, row.lastDate, row.count,
+      money(row.income), money(row.expenses), money(row.fees), money(row.net),
+      row.incomplete, row.missingRates, row.unknownFees, row.referenceRates, sample ? 'SAMPLE' : '',
+      row.provisionalRates,
+    ];
+  });
+  const formats: NumberFormat[] = ['int', 'int', 'text', 'text', 'int', 'money', 'money', 'money', 'money',
+    'int', 'int', 'int', 'int', 'text', 'int'];
+  return { name: 'Tax summary', headers: names, formats, rows, widths: names.map((n) => Math.max(10, n.length + 2)) };
 }

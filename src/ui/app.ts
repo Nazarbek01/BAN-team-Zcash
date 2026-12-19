@@ -1,7 +1,8 @@
 import { getScanner } from '../chain';
 import { ImportScanner, TransactionError } from '../chain/import';
 import { SAMPLE_PRICES } from '../chain/mock';
-import { toCsv } from '../ledger/csv';
+import { ledgerSheet, toCsv } from '../ledger/csv';
+import { toXlsx } from '../ledger/xlsx';
 import { CURRENCIES, FIAT, fetchDailyPrices, fetchFxRates, USD_FX, withFx, type DailyPrices } from '../ledger/prices';
 import { getCurrency, setCurrency } from './currency';
 import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
@@ -504,8 +505,8 @@ export function mountApp(root: HTMLElement) {
         : t('res.source.webzjs', { net: t(d.network === 'main' ? 'net.main' : 'net.test') });
     forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
 
-    const from = h('input', { id: 'f-from', type: 'date', value: filter.from });
-    const to = h('input', { id: 'f-to', type: 'date', value: filter.to });
+    const from = h('input', { id: 'f-from', type: 'date', value: filter.from, 'aria-label': t('filter.from') });
+    const to = h('input', { id: 'f-to', type: 'date', value: filter.to, 'aria-label': t('filter.to') });
     const onFilter = () => { filter.from = from.value; filter.to = to.value; paintReport(); };
     from.addEventListener('change', onFilter);
     to.addEventListener('change', onFilter);
@@ -528,11 +529,12 @@ export function mountApp(root: HTMLElement) {
     ];
     // Toolbar (filter + CSV) is built once and inserted by paintReport, so date inputs keep focus.
     toolbarEl = h('div', { class: 'toolbar' },
-      h('fieldset', { class: 'period' },
-        h('legend', {}, t('filter.legend')),
-        h('div', { class: 'period-fields' },
-          h('div', {}, h('label', { for: 'f-from' }, t('filter.from')), from),
-          h('div', {}, h('label', { for: 'f-to' }, t('filter.to')), to),
+      h('div', { class: 'tool period', role: 'group', 'aria-labelledby': 'f-period' },
+        h('span', { class: 'tool-label', id: 'f-period' }, t('filter.legend')),
+        h('div', { class: 'tool-row' },
+          from,
+          h('span', { class: 'dash', 'aria-hidden': 'true' }, '–'),
+          to,
           h('button', {
             type: 'button', class: 'text',
             onclick: () => { from.value = to.value = ''; onFilter(); },
@@ -540,8 +542,12 @@ export function mountApp(root: HTMLElement) {
         ),
       ),
       currencyPicker(),
-      h('div', { class: 'csv' },
-        h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button')),
+      h('div', { class: 'tool export', role: 'group', 'aria-labelledby': 'f-export' },
+        h('span', { class: 'tool-label', id: 'f-export' }, t('export.label')),
+        h('div', { class: 'tool-row' },
+          h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button')),
+          h('button', { type: 'button', class: 'primary', onclick: () => exportXlsx(d) }, t('xlsx.button')),
+        ),
         h('p', { class: 'hint' }, t('csv.warn')),
       ),
     );
@@ -560,8 +566,9 @@ export function mountApp(root: HTMLElement) {
       setCurrency(code);
       paintReport();
     });
-    return h('div', { class: 'currency' },
-      h('label', { for: 'f-currency' }, t('cur.label')), select,
+    return h('div', { class: 'tool currency' },
+      h('label', { class: 'tool-label', for: 'f-currency' }, t('cur.label')),
+      h('div', { class: 'tool-row' }, select),
       h('p', { class: 'hint' }, t('cur.hint')));
   }
 
@@ -625,6 +632,15 @@ export function mountApp(root: HTMLElement) {
     const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv' : `zcash-ledger-${day}.csv`;
     download(name, toCsv(report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
+  }
+
+  function exportXlsx(d: Data) {
+    const report = periodReport(d);
+    const day = new Date().toISOString().slice(0, 10);
+    const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.xlsx' : `zcash-ledger-${day}.xlsx`;
+    download(name, toXlsx(ledgerSheet(report)),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    say(t('xlsx.done', { file: name }));
   }
 
   function tiles(r: PricedReport) {

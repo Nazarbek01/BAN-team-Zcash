@@ -1,4 +1,5 @@
-import { buildTaxReport, toTaxCsv, type Grouping } from '../ledger/tax';
+import { buildTaxReport, taxSheet, type Grouping } from '../ledger/tax';
+import { toXlsx } from '../ledger/xlsx';
 import type { PricedRow } from '../ledger/report';
 import { download, h } from './dom';
 import type { Currency } from '../types';
@@ -50,8 +51,9 @@ export function taxStatement(
   const provisional = periods.reduce((n, p) => n + p.provisionalRates, 0);
   const excluded = report.pending + report.undated;
   const exportCsv = () => {
-    const filename = `zcash-${currency.toLowerCase()}-${sample ? 'SAMPLE-' : ''}${grouping}-${first}-${last}.csv`;
-    download(filename, toTaxCsv(report, getLang(), sample, currency), 'text/csv;charset=utf-8');
+    const filename = `zcash-${currency.toLowerCase()}-${sample ? 'SAMPLE-' : ''}${grouping}-${first}-${last}.xlsx`;
+    download(filename, toXlsx(taxSheet(report, getLang(), sample, currency)),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
   section.append(
     h('div', { class: 'tax-heading' },
