@@ -124,8 +124,13 @@ export const webzjsScanner: Scanner = {
     let complete = false;
     if (wallet.enhance_transactions) {
       onProgress({ stage: 'enhancing', message: 'Downloading full transactions for memos and fees…' });
-      await wallet.enhance_transactions();
-      complete = true;
+      try {
+        await wallet.enhance_transactions();
+        complete = true;
+      } catch (e) {
+        // Still show what compact scanning found; rows are marked incomplete.
+        console.warn('Transaction enhancement failed; memos, payments and fees may be missing.', e);
+      }
     }
 
     onProgress({ stage: 'reading', message: 'Reading history…' });
