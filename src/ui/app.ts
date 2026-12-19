@@ -1,25 +1,29 @@
-import { getScanner } from '../chain';
+import { getScanner, LIGHTWALLETD_URL } from '../chain';
 import { ImportScanner, TransactionError } from '../chain/import';
-import { SAMPLE_PRICES } from '../chain/mock';
+import { SAMPLE_PRICES, SAMPLE_TXS } from '../chain/mock';
 import { ledgerSheet, toCsv } from '../ledger/csv';
 import { toXlsx } from '../ledger/xlsx';
-import { CURRENCIES, FIAT, fetchDailyPrices, fetchFxRates, USD_FX, withFx, type DailyPrices } from '../ledger/prices';
-import { getCurrency, setCurrency } from './currency';
-import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
+import { CURRENCIES, FIAT, fetchDailyPrices, fetchFxRates, withFx, type DailyPrices } from '../ledger/prices';
+import { buildReport, defaultCategory, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
 import type { Grouping } from '../ledger/tax';
 import type {
   Category, Currency, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
-import { download, downloadFx, h, icon, reducedMotion } from './dom';
-import { currencyMenu } from './currency-menu';
 import { birthdayHelp } from './birthday-help';
+import { currencyMenu } from './currency-menu';
+import { getCurrency, setCurrency } from './currency';
 import {
-  fmtDate, fmtFiat, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
+  buildBook, cleanMemo, dayText, fiatUnknown, minorText, NBSP, priceText, truncateMemo, zecParts, zecText,
+  type Book, type BookLine, type Cover, type Group, type Money, type SignMode, type Sum,
+} from './book';
+import { download, h, icon } from './dom';
+import {
+  fmtDate, fmtInt, getLang, LANG_LABEL, LANG_NAME, LANGS, locale, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
 import { taxStatement } from './tax';
 import {
-  checkBirthday, checkKey, classifyError, estimateTime, looksLikeSeed, MIN_BIRTHDAY, scrub,
+  checkBirthday, checkKey, classifyError, estimateTime, looksLikeSeed, scrub,
   type FailKind,
 } from './validate';
 
@@ -37,70 +41,271 @@ interface Data {
   network: Network;
   source: Source;
   fileName?: string;
+  birthdayHeight?: number;
+  /** The rates file could not be loaded (network or server): fiat is unknown, not zero. */
+  pricesFailed: boolean;
   /** Re-categorisations, in memory only: they contain txids, so never in localStorage. */
   overrides: Record<string, Category>;
 }
 
-interface Failure { kind: FailKind; detail: string; keyErased: boolean; invalidRow?: TransactionError }
+interface Failure {
+  kind: FailKind; detail: string; keyErased: boolean; source: Source;
+  stage?: ScanProgress['stage']; lastStep?: string; network: Network; fileName?: string;
+  invalidRow?: TransactionError; tooBigMb?: number;
+  /** The WASM scanner itself did not load: nothing reached the block server (I18-2-06, QF2-01). */
+  wasmLoad?: boolean;
+}
 interface FieldError { key: Key; vars?: Record<string, string | number> }
 
 const CATEGORY_KEY: Record<Category, Key> = { income: 'income', expense: 'expense', transfer: 'transfer.short' };
-const CATEGORY_SIGN: Record<Category, string> = { income: '+', expense: '−', transfer: '⇄' };
 const POOL_NAME: Record<RawTx['pool'], string | Key> = {
-  orchard: 'Orchard', sapling: 'Sapling', transparent: 'Transparent', ironwood: 'Ironwood',
+  orchard: 'Orchard', sapling: 'Sapling', transparent: 'pool.transparent', ironwood: 'Ironwood',
   mixed: 'pool.mixed', unknown: 'pool.unknown',
 };
+const poolName = (p: RawTx['pool']) => { const n = POOL_NAME[p]; return n.includes('.') ? t(n as Key) : n; };
 
 /** WebKit/Blink mask a text field with dots without making it a password (no "save password" prompt). */
 const CAN_MASK = typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
+const mq = (q: string) => (typeof matchMedia !== 'undefined' ? matchMedia(q) : null);
+const PHONE = mq('(max-width: 760px)');
+/** Below 1280 px the desk summary breaks into two lines: the three terms, then «= Итог». */
+const NARROW = mq('(max-width: 1279px)');
+const isPhone = () => !!PHONE?.matches;
+const isNarrow = () => !!NARROW?.matches;
+
+/** Rows painted at once; the rest come with «Показать ещё» (a 5 000-row DOM froze the tab). */
+const PAGE = 200;
+/** Larger JSON files are refused before parsing. */
+const MAX_FILE_MB = 20;
+/** Before 2016 there was no Zcash: a year like 0002 means the user is still typing. */
+const MIN_YEAR = 2016;
+const ZCASH_LAUNCH = '2016-10-28';
+
+// ---------- sample rates: fully offline and stable (no fetch, never a fallback guess) ----------
+/** USD/KZT of the National Bank of Kazakhstan on the sample days (from public/prices/zec-daily.json). */
+const SAMPLE_USD_KZT: Record<string, number> = {
+  '2026-10-03': 445.67, '2026-10-14': 448.45, '2026-10-20': 452.59, '2026-10-28': 455.63,
+  '2026-11-09': 447.14, '2026-11-18': 443.96, '2026-12-01': 456.94, '2026-12-12': 469.12,
+};
+/** USD → other currencies on the sample days (from public/prices/fx-daily.json, Frankfurter). */
+const SAMPLE_USD_FX: Record<string, Partial<Record<Currency, number>>> = {
+  '2026-10-03': { EUR: 0.88669, GBP: 0.75582, RUB: 83.58, UAH: 44.935, TRY: 49.088, INR: 96.18, BRL: 5.2134, CNY: 6.7019, JPY: 157.86 },
+  '2026-10-14': { EUR: 0.89334, GBP: 0.7546, RUB: 83.88, UAH: 45.04, TRY: 49.375, INR: 95.13, BRL: 5.0215, CNY: 6.6889, JPY: 158.44 },
+  '2026-10-20': { EUR: 0.89083, GBP: 0.74971, RUB: 82.83, UAH: 45.046, TRY: 49.558, INR: 94.85, BRL: 5.0369, CNY: 6.676, JPY: 158.27 },
+  '2026-10-28': { EUR: 0.89716, GBP: 0.75154, RUB: 80.58, UAH: 45.6, TRY: 49.814, INR: 95.1, BRL: 5.352, CNY: 6.6642, JPY: 157.94 },
+  '2026-11-09': { EUR: 0.89424, GBP: 0.74589, RUB: 82.03, UAH: 45.399, TRY: 50.151, INR: 93.91, BRL: 5.5068, CNY: 6.6674, JPY: 158.2 },
+  '2026-11-18': { EUR: 0.90991, GBP: 0.75828, RUB: 82.28, UAH: 45.294, TRY: 50.424, INR: 93.33, BRL: 5.7952, CNY: 6.6624, JPY: 159.4 },
+  '2026-12-01': { EUR: 0.91718, GBP: 0.76532, RUB: 82.52, UAH: 45.117, TRY: 50.82, INR: 92.25, BRL: 5.5641, CNY: 6.6521, JPY: 159.84 },
+  '2026-12-12': { EUR: 0.92466, GBP: 0.77127, RUB: 82.58, UAH: 45.244, TRY: 51.171, INR: 92.46, BRL: 5.736, CNY: 6.6757, JPY: 161.35 },
+};
+/** Sample mode: illustrative ZEC/USD from mock.ts × the real USD/X rate of that day. */
+function samplePrices(): DailyPrices {
+  const usd: PriceTable = { ...SAMPLE_PRICES };
+  const kzt: PriceTable = {};
+  const fx: Partial<Record<Currency, PriceTable>> = {};
+  for (const [day, price] of Object.entries(usd)) {
+    const k = SAMPLE_USD_KZT[day];
+    if (k) kzt[day] = Math.round(price * k * 10_000) / 10_000;
+    for (const [code, rate] of Object.entries(SAMPLE_USD_FX[day] ?? {}) as [Currency, number][]) (fx[code] ??= {})[day] = rate;
+  }
+  const base: DailyPrices = Object.assign(usd, { [FIAT]: { USD: { ...SAMPLE_PRICES }, KZT: kzt } });
+  return withFx(base, fx);
+}
+const SAMPLE_RATES = samplePrices();
+
+// ---------- the hero example: one payment of the sample wallet, typeset as two true column sums ----------
+// The sample wallet paid its first expense from the first note it received; what came back is change.
+const HERO_TX = SAMPLE_TXS.find((x) => x.kind === 'sent' && x.status === 'confirmed')!;
+const HERO_NOTE = SAMPLE_TXS.find((x) => x.kind === 'received' && (x.height ?? 0) < (HERO_TX.height ?? 0))!;
+const HERO = {
+  txid: HERO_TX.txid,
+  spent: BigInt(HERO_NOTE.amountZat),
+  fee: BigInt(HERO_TX.feeZat ?? 0),
+  expense: BigInt(HERO_TX.amountZat),
+  noteDate: utcDate(HERO_NOTE.timestamp!),
+  date: utcDate(HERO_TX.timestamp!),
+};
+const HERO_CHANGE = HERO.spent - HERO.expense - HERO.fee;
+const HERO_OUT = HERO.expense + HERO.fee;
+
+const lang = (): Lang => getLang();
+/**
+ * Fiat columns: `k` is the chosen currency (USD by default, saved in this browser), `u` is USD.
+ * USD is shown as a second column only when another currency is chosen (main's currency model).
+ */
+const cur = (): Currency => getCurrency();
+const fiatOrder = (): ('k' | 'u')[] => (cur() === 'USD' ? ['k'] : ['k', 'u']);
+/** Testnet coins are TAZ, not ZEC (they have no market price). Set per painted report. */
+let coin: 'ZEC' | 'TAZ' = 'ZEC';
+const unit = (c: 'z' | 'k' | 'u') => (c === 'z' ? coin : c === 'k' ? currencySymbol(cur()) : '$');
+const noRateText = (c: 'k' | 'u') => (c === 'k' ? t('row.noRateK', { cur: cur() }) : t('row.noRateU'));
+
+/** "$", "€", "₸", "R$"… (narrow symbol, so it fits next to a figure). */
+function currencySymbol(code: Currency): string {
+  try {
+    const part = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0).find((p) => p.type === 'currency');
+    return part?.value ?? code;
+  } catch {
+    return code;
+  }
+}
+/** "Euro" / "Евро" in the page language, falling back to the bare code. */
+function currencyTitle(code: Currency): string {
+  try {
+    const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
+    return name && name !== code ? name[0].toUpperCase() + name.slice(1) : code;
+  } catch {
+    return code;
+  }
+}
+/** "305,80 $ и 271,22 €": the rate of one ZEC on that day, in the columns shown. */
+function rateText(r: PricedRow, L: Lang): string {
+  return fiatOrder().map((c) => {
+    const p = c === 'k' ? r.priceFiat : r.priceUsd;
+    return p != null ? `${priceText(p, L)}${NBSP}${unit(c)}` : '—';
+  }).join(t('word.and'));
+}
+
+/** ZEC figure with dimmed trailing zeros (kept at AA contrast in CSS). */
+function zecNode(z: bigint, mode: SignMode = 'always'): HTMLElement {
+  const p = zecParts(z, lang(), mode);
+  return h('span', { class: 'n nw' }, p.head, p.tail ? h('span', { class: 'dim' }, p.tail) : null);
+}
+const minorNode = (c: bigint, mode: SignMode = 'always') => h('span', { class: 'n nw' }, minorText(c, lang(), mode));
+/** A dash for an unknown value: hidden from screen readers, which hear the reason instead (M-41). */
+const dashNode = (sr: string) => h('span', { class: 'na' }, h('span', { 'aria-hidden': 'true' }, '—'), h('span', { class: 'sr' }, sr));
+/** Tenge or dollars; a non-zero ZEC amount that rounds to 0,00 shows «<0,01», not a fake zero (M-55). */
+function fiatNode(c: bigint, z: bigint, mode: SignMode = 'always'): HTMLElement {
+  if (c === 0n && z !== 0n) {
+    const tiny = minorText(1n, lang(), 'none');
+    return h('span', { class: 'n nw tiny' }, `${z < 0n && mode !== 'none' ? '−' : ''}<${tiny}`);
+  }
+  return minorNode(c, mode);
+}
+const elapsedText = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+const hostOf = (n: Network) => new URL(LIGHTWALLETD_URL[n]).host;
+const zatOf = (zec: number) => BigInt(Math.round(zec * 1e8));
+/** ZEC/USD and ZEC/KZT snapshot plus USD/X rates, all same-origin static files (no wallet data sent). */
+async function loadPrices(): Promise<DailyPrices> {
+  const [usdKzt, fx] = await Promise.all([fetchDailyPrices(), fetchFxRates()]);
+  return withFx(usdKzt, fx);
+}
+const noPrices = (p: DailyPrices) => !Object.keys(p).length && !Object.keys(p[FIAT]?.KZT ?? {}).length;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/** Where the chain module throws a wrapped import error, its message is in e.cause. */
+const causeOf = (e: unknown): string => {
+  const c = e instanceof Error ? (e as Error & { cause?: unknown }).cause : undefined;
+  return c instanceof Error ? c.message : c ? String(c) : '';
+};
+
+/**
+ * The WASM import failed: a missing build (404, or the SPA fallback page) is `wasm`,
+ * anything else is the network. Same-origin probe, nothing about the wallet is sent.
+ */
+async function wasmMissing(): Promise<boolean> {
+  try {
+    const r = await fetch('/webzjs/webzjs_wallet.js', { method: 'HEAD', cache: 'no-store', credentials: 'omit' });
+    return !r.ok || !/javascript/.test(r.headers.get('content-type') ?? '');
+  } catch {
+    return false;
+  }
+}
 
 export function mountApp(root: HTMLElement) {
   // ---------- state ----------
   let view: View = 'form';
   let data: Data | null = null;
   let failure: Failure | null = null;
-  let busy: { pct: number | null; message: string } | null = null;
+  let busy: { stage: ScanProgress['stage']; detail: string; start: number; source: Source; network: Network; height: number } | null = null;
+  let busyTimer = 0;
   let runId = 0;
   let lastSource: Source = 'webzjs';
   let keyVisible = false;
   let keyErasedAfterScan = false;
   const filter = { from: '', to: '' };
   let grouping: Grouping = 'month';
+  let calcOpen = true;
+  let howOpen = false;
+  let ufvkWhatOpen = false;
+  let taxOpen = false;
+  let periodOpen = false;
+  /** Journal rows painted so far (PAGE at a time); reset on new data or a new period. */
+  let shown = PAGE;
+  let dataVersion = 0;
+  let ovVersion = 0;
+  let csvAt = 0;
+  let xlsxAt = 0;
   const errors: { key?: FieldError; bd?: FieldError } = {};
 
   // ---------- persistent form controls (keep their values across re-renders) ----------
   const keyInput = h('input', {
     id: 'ufvk', name: 'zl-viewing-key', type: CAN_MASK ? 'text' : 'password',
-    class: CAN_MASK ? 'masked mono' : 'mono',
+    class: CAN_MASK ? 'masked' : '',
     autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
     'data-1p-ignore': 'true', 'data-lpignore': 'true', 'data-form-type': 'other',
     'aria-describedby': 'ufvk-hint ufvk-error',
   });
   const bdInput = h('input', {
     id: 'birthday', name: 'zl-birthday', type: 'text', inputmode: 'numeric', autocomplete: 'off',
-    placeholder: '', 'aria-describedby': 'birthday-hint birthday-est birthday-error',
+    'aria-describedby': 'birthday-hint birthday-est birthday-error',
   });
-  const fileInput = h('input', { type: 'file', accept: '.json,application/json', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  // Mounted once, outside the re-rendered root: the live region must not be re-inserted (M-20).
+  const fileInput = h('input', { type: 'file', accept: '.json,application/json', class: 'sr', tabindex: '-1', 'aria-hidden': 'true' });
   const toast = h('p', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+  /** Polite announcements of list changes («Строк: n», more rows shown). */
+  const live = h('p', { class: 'sr', role: 'status', 'aria-live': 'polite' });
+  root.after(toast, live, fileInput);
   let toastTimer = 0;
+
+  // ---------- results: the period control is built once, so typing a date never loses focus ----------
+  // A11-2-03: Zcash launched on 2016-10-28; nothing can be dated after today.
+  const fFrom = h('input', { id: 'f-from', type: 'date', min: ZCASH_LAUNCH });
+  const fTo = h('input', { id: 'f-to', type: 'date', min: ZCASH_LAUNCH });
+  const periodText = h('span', { class: 'p-text' });
+  const periodToggle = h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'period-fields' });
+  const periodReset = h('button', { type: 'button', class: 'link', hidden: true });
+  const periodFields = h('fieldset', { class: 'period', id: 'period-fields', hidden: true },
+    h('legend', { class: 'sr' }),
+    h('label', { for: 'f-from' }), h('div', { class: 'input date' }, fFrom),
+    h('label', { for: 'f-to' }), h('div', { class: 'input date' }, fTo));
+  // The currency picker is rebuilt only when the language changes, so picking keeps the focus on it.
+  const curSlot = h('div', { class: 'cur-line' });
+  let curBuilt = '';
+  const toolsEl = h('div', { class: 'wrap tools' },
+    h('div', { class: 'tools-row' },
+      h('p', { class: 'period-line' }, h('span', { class: 'label p-lab' }), ' ', periodText, ' ', periodToggle, periodReset),
+      curSlot),
+    periodFields);
 
   // Elements rebuilt by render(); kept here so small updates do not need a full render.
   let keyErrorEl: HTMLElement | null = null;
   let bdErrorEl: HTMLElement | null = null;
   let bdEstEl: HTMLElement | null = null;
   let forgetBtn: HTMLButtonElement | null = null;
-  let scanBtn: HTMLButtonElement | null = null;
   let progressEl: HTMLElement | null = null;
-  let reportEl: HTMLElement | null = null;
+  let phEl: HTMLElement | null = null;
+  let preEl: HTMLElement | null = null;
+  let bodyEl: HTMLElement | null = null;
+  let heroCache: { lang: Lang; cur: Currency; el: HTMLElement } | null = null;
 
   // ---------- helpers ----------
   const keyPresent = () => keyInput.value.trim().length > 0;
-  const keyNetwork = (): Network => (keyInput.value.trim().toLowerCase().startsWith('uviewtest1') ? 'test' : 'main');
+  const keyNetwork = (): Network => (keyInput.value.trim().toLowerCase().replace(/^["'`]+/, '').includes('uviewtest1') ? 'test' : 'main');
+  const hasOverrides = () => !!data && Object.keys(data.overrides).length > 0;
 
   function say(msg: string) {
     toast.textContent = msg;
     clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => { toast.textContent = ''; }, 4500);
+  }
+  function announce(msg: string) {
+    live.textContent = '';
+    requestAnimationFrame(() => { live.textContent = msg; });
   }
 
   function eraseKey() {
@@ -124,7 +329,7 @@ export function mountApp(root: HTMLElement) {
     const input = field === 'key' ? keyInput : bdInput;
     const err = errors[field];
     input.setAttribute('aria-invalid', err ? 'true' : 'false');
-    input.closest('.control')?.classList.toggle('invalid', !!err);
+    input.closest('.input')?.classList.toggle('invalid', !!err);
     if (!el) return;
     el.hidden = !err;
     el.replaceChildren(...(err ? [icon('warn'), h('span', {}, `${t('err.prefix')} ${t(err.key, err.vars)}`)] : []));
@@ -138,25 +343,33 @@ export function mountApp(root: HTMLElement) {
     return r;
   }
 
+  function bdVars(vars?: Record<string, string | number>) {
+    if (!vars) return undefined;
+    const out: Record<string, string | number> = {};
+    for (const [k, v] of Object.entries(vars)) out[k] = typeof v === 'number' ? fmtInt(v) : v;
+    return out;
+  }
+
   function validateBirthday(network: Network): ReturnType<typeof checkBirthday> {
     const r = checkBirthday(bdInput.value, network);
-    errors.bd = r.ok ? undefined : { key: r.error, vars: r.vars && { tip: fmtInt(Number(r.vars.tip)) } };
+    errors.bd = r.ok ? undefined : { key: r.error, vars: bdVars(r.vars) };
     showFieldError('bd');
     return r;
   }
 
   function updateEstimate() {
     if (!bdEstEl) return;
-    const n = Number(bdInput.value.replace(/[\s_.,]/g, ''));
-    const valid = Number.isInteger(n) && n >= MIN_BIRTHDAY;
-    const ts = valid ? estimateTime(keyNetwork(), n) : 0;
-    bdEstEl.hidden = !valid || ts * 1000 > Date.now();
+    // Same rules as the check on submit: never an estimate next to an error (M-34).
+    const r = bdInput.value.trim() ? checkBirthday(bdInput.value, keyNetwork()) : null;
+    const ts = r?.ok ? estimateTime(keyNetwork(), r.height) : 0;
+    bdEstEl.hidden = !r?.ok || ts * 1000 > Date.now();
     if (!bdEstEl.hidden) bdEstEl.textContent = t('birthday.estimate', { date: fmtDate(utcDate(ts)) });
   }
 
   // ---------- events on persistent controls ----------
   keyInput.addEventListener('input', () => {
     if (looksLikeSeed(keyInput.value)) {
+      // A seed is wiped at once and never copied into an error, a toast or a log (M-35).
       eraseKey();
       errors.key = { key: 'err.seed' };
       showFieldError('key');
@@ -166,22 +379,60 @@ export function mountApp(root: HTMLElement) {
     syncForget();
     updateEstimate();
   });
-  // Moving straight to "Scan" validates on submit: an error shown on blur would push the button
-  // down under the pointer and swallow the click.
-  const toScan = (e: FocusEvent) => !!scanBtn && e.relatedTarget === scanBtn;
-  keyInput.addEventListener('blur', (e) => { if (keyPresent() && !toScan(e)) validateKey(); });
+  keyInput.addEventListener('blur', () => { if (keyPresent()) validateKey(); });
   bdInput.addEventListener('input', () => {
     if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
     updateEstimate();
   });
-  // No key yet: check against testnet, whose heights are higher, so a testnet birthday is not called "future".
-  bdInput.addEventListener('blur', (e) => {
-    if (bdInput.value.trim() && !toScan(e)) validateBirthday(keyPresent() ? keyNetwork() : 'test');
-  });
+  bdInput.addEventListener('blur', () => { if (bdInput.value.trim()) validateBirthday(keyNetwork()); });
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];
     fileInput.value = '';
     if (f) void run('import', f);
+  });
+  // The ledger has a phone layout and the summary a two-line form below 1280 px.
+  PHONE?.addEventListener('change', () => { if (view === 'results') paintReport(); });
+  NARROW?.addEventListener('change', () => { if (view === 'results') paintReport(); });
+
+  const onFilter = () => {
+    for (const i of [fFrom, fTo]) {
+      // A keyboard user types the year digit by digit: «0002» is not a period yet (M-15).
+      if (i.value && Number(i.value.slice(0, 4)) < MIN_YEAR) return;
+      // A fifth year digit («20267») is a typo in progress too.
+      if (i.value && !/^\d{4}-/.test(i.value)) return;
+    }
+    if (filter.from === fFrom.value && filter.to === fTo.value) return;
+    filter.from = fFrom.value;
+    filter.to = fTo.value;
+    shown = PAGE;
+    paintReport();
+    const n = current()?.book.lines.length ?? 0;
+    announce(t('live.rows', { n: fmtInt(n) }));
+  };
+  fFrom.addEventListener('change', onFilter);
+  fTo.addEventListener('change', onFilter);
+  periodToggle.addEventListener('click', () => {
+    periodOpen = !periodOpen;
+    syncPeriod();
+    if (periodOpen) fFrom.focus();
+  });
+  const resetPeriod = () => {
+    fFrom.value = fTo.value = '';
+    onFilter();
+    periodOpen = true;
+    syncPeriod();
+    fFrom.focus();
+  };
+  periodReset.addEventListener('click', resetPeriod);
+
+  window.addEventListener('popstate', () => {
+    if (view === 'results' || failure) {
+      if (hasOverrides() && !confirm(t('ovr.confirm'))) {
+        history.pushState({ v: view }, '');
+        return;
+      }
+      newScan(true);
+    }
   });
 
   // ---------- actions ----------
@@ -197,6 +448,11 @@ export function mountApp(root: HTMLElement) {
     if (!k.ok) { keyInput.focus(); return; }
     if (!b.ok) { bdInput.focus(); return; }
     void run('webzjs');
+  }
+
+  function enterState() {
+    // One history entry per result or failure, so Back returns to the form (M-38). No data in it.
+    if (history.state?.v !== 'results') history.pushState({ v: 'results' }, '');
   }
 
   async function run(source: Source, file?: File) {
@@ -220,20 +476,35 @@ export function mountApp(root: HTMLElement) {
       scanner = getScanner('webzjs');
     } else if (source === 'import') {
       if (!file) return;
+      const mb = file.size / 1024 / 1024;
+      if (mb > MAX_FILE_MB) {
+        failure = { kind: 'import', detail: '', keyErased: false, source, network, fileName: file.name, tooBigMb: Math.round(mb * 10) / 10 };
+        showFailure();
+        return;
+      }
       scanner = new ImportScanner(file);
     } else {
       scanner = getScanner('sample');
     }
 
-    busy = { pct: null, message: '' };
+    busy = { stage: 'init', detail: '', start: Date.now(), source, network, height: birthdayHeight };
+    clearInterval(busyTimer);
+    busyTimer = window.setInterval(paintCounters, 1000);
+    if (view !== 'form') view = 'form';
     render();
     progressEl?.scrollIntoView({ block: 'nearest' });
+    document.getElementById('progress-title')?.focus({ preventScroll: true });
+    // Let the panel paint before a big file is parsed on the main thread.
+    if (source === 'import') await nextFrame();
     const onProgress = (p: ScanProgress) => {
       if (id !== runId || !busy) return;
-      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: progressText(p, source) };
+      // No percent: WebZjs sync() cannot report one. Localised stage on screen; the raw line only in the details.
+      busy.stage = p.stage;
+      busy.detail = p.message;
       paintProgress();
     };
 
+    const stop = () => { busy = null; clearInterval(busyTimer); };
     try {
       const txs = await scanner.scan({ ufvk, birthdayHeight, network }, onProgress);
       ufvk = '';
@@ -241,47 +512,70 @@ export function mountApp(root: HTMLElement) {
       if (source === 'webzjs') { eraseKey(); keyErasedAfterScan = true; } else keyErasedAfterScan = false;
 
       let prices: DailyPrices = {};
+      let pricesFailed = false;
       if (source === 'sample') {
-        prices = await samplePrices();
+        prices = SAMPLE_RATES;
         for (const tx of txs) tx.complete ??= true;
-      } else {
-        if (txs.some(x => x.timestamp != null)) {
-          onProgress({ stage: 'reading', message: t('progress.prices') });
-          const [usdKzt, fx] = await Promise.all([fetchDailyPrices(), fetchFxRates()]);
-          prices = withFx(usdKzt, fx);
-        }
+      } else if (network === 'test') {
+        // TAZ has no market price: no fiat at all, said in a note next to the totals (M-10).
+      } else if (txs.some((x) => x.timestamp != null)) {
+        onProgress({ stage: 'reading', message: t('progress.prices') });
+        prices = await loadPrices();
+        pricesFailed = noPrices(prices);
       }
       if (id !== runId) return;
-      data = { txs, prices, network, source, fileName: file?.name, overrides: {} };
+      data = { txs, prices, pricesFailed, network, source, fileName: file?.name, birthdayHeight, overrides: {} };
+      dataVersion++;
+      fFrom.value = fTo.value = '';
       filter.from = '';
       filter.to = '';
-      busy = null;
+      periodOpen = false;
+      shown = PAGE;
+      calcOpen = true;
+      stop();
       view = 'results';
       render();
-      document.getElementById('results-title')?.focus();
+      enterState();
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => document.getElementById('results-title')?.focus({ preventScroll: true }));
     } catch (e) {
       ufvk = '';
       if (id !== runId) return;
       const raw = e instanceof Error ? e.message : String(e);
-      const kind = source === 'import' ? 'import' : classifyError(raw);
+      let kind: FailKind = source === 'import' ? 'import' : classifyError(raw, { cause: causeOf(e), online: navigator.onLine });
+      if (kind === 'network' && /wasm is not installed/i.test(raw) && await wasmMissing()) kind = 'wasm';
+      if (id !== runId) return;
       // Only our validator produces safe field-level details. A wallet error can echo a key.
       const detail = e instanceof TransactionError ? scrub(e.message) : '';
       const erased = source === 'webzjs';
       if (erased) eraseKey();
-      failure = { kind, detail, keyErased: erased, invalidRow: e instanceof TransactionError ? e : undefined };
-      busy = null;
-      view = 'form';
-      render();
-      document.getElementById('fail-title')?.focus();
+      const wasmLoad = source === 'webzjs' && busy?.stage === 'init'
+        && (kind === 'wasm' || kind === 'isolation' || /wasm is not installed|webassembly|instantiate|\.wasm\b/i.test(raw));
+      failure = {
+        kind, detail, keyErased: erased, source, stage: busy?.stage, network, fileName: file?.name, wasmLoad,
+        lastStep: busy?.detail ? scrub(busy.detail) : undefined,
+        invalidRow: e instanceof TransactionError ? e : undefined,
+      };
+      stop();
+      showFailure();
     }
+  }
+
+  function showFailure() {
+    view = 'form';
+    render();
+    enterState();
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => document.getElementById('fail-title')?.focus({ preventScroll: true }));
   }
 
   function cancel() {
     runId++; // results of the running scan are ignored from now on
     busy = null;
+    clearInterval(busyTimer);
     if (lastSource === 'webzjs') {
       // WebZjs sync() cannot be interrupted: it runs in WASM worker threads until it ends.
-      // Reloading the page is the only way to stop those threads and their downloads.
+      // Reloading the page is the only way to stop those threads and their downloads (PR 17).
       // Nothing is lost: the key is erased on cancel anyway and nothing is cached.
       eraseKey();
       try { sessionStorage.setItem(CANCEL_FLAG, '1'); } catch { /* storage disabled: no message */ }
@@ -289,7 +583,7 @@ export function mountApp(root: HTMLElement) {
       return;
     }
     render();
-    say(t('progress.cancelled'));
+    say(t('progress.cancelledFile'));
     keyInput.focus();
   }
 
@@ -302,606 +596,1268 @@ export function mountApp(root: HTMLElement) {
     keyInput.focus();
   }
 
-  function newScan() {
+  /** fromHistory: Back was pressed, the entry is already gone. */
+  function newScan(fromHistory = false) {
+    if (busy) return;
+    if (!fromHistory && hasOverrides() && !confirm(t('ovr.confirm'))) return;
     toast.textContent = '';
     errors.key = errors.bd = undefined;
+    const leaving = view === 'results' || !!failure;
     data = null;
     view = 'form';
     failure = null;
     render();
+    if (leaving && !fromHistory && history.state?.v === 'results') history.back();
+    window.scrollTo(0, 0);
     keyInput.focus();
+  }
+
+  /** From a result (e.g. the testnet note): the sample, after the same check as «Новый скан». */
+  function openSample() {
+    if (busy || (hasOverrides() && !confirm(t('ovr.confirm')))) return;
+    void run('sample');
   }
 
   function editBirthday() {
     newScan();
+    if (view !== 'form') return;
     bdInput.focus();
     bdInput.select();
+  }
+
+  function retry(f: Failure) {
+    if (f.source === 'import') { fileInput.click(); return; }
+    if (f.source === 'sample') { void run('sample'); return; }
+    failure = null;
+    render();
+    if (keyPresent()) { submit(); return; }
+    keyInput.focus();
+    if (f.keyErased) say(t('fail.keyErased'));
   }
 
   // ---------- render ----------
   function render() {
     keyErrorEl = bdErrorEl = bdEstEl = null;
-    forgetBtn = scanBtn = null;
-    progressEl = reportEl = null;
+    forgetBtn = null;
+    progressEl = phEl = preEl = bodyEl = null;
+    let content: HTMLElement[];
+    if (view === 'results' && data) content = data.txs.length ? resultsView(data) : [emptyState(data)];
+    else if (failure && !busy) content = [failureState(failure)];
+    else content = [homeView()];
     root.replaceChildren(
       header(),
-      h('main', { id: 'main' },
-        ...(view === 'results' && data ? resultsView(data) : formView()),
-      ),
+      h('main', { id: 'main' }, ...content),
       footer(),
-      toast,
-      fileInput,
     );
   }
 
   function header() {
     const switcher = h('div', { class: 'lang', role: 'group', 'aria-label': t('lang.label') },
       ...LANGS.map((l: Lang) => h('button', {
-        type: 'button', class: 'lang-btn', lang: l, 'aria-pressed': String(l === getLang()),
-        onclick: () => { if (l !== getLang()) { toast.textContent = ''; setLang(l); render(); } },
+        type: 'button', lang: l, 'aria-pressed': String(l === getLang()),
+        // WCAG 2.5.3: the accessible name contains the visible text («Русский (RU)»).
+        'aria-label': `${LANG_NAME[l]} (${LANG_LABEL[l]})`,
+        onclick: () => {
+          if (l === getLang()) return;
+          // Keep the place on the page and the focus on the switcher (M-20).
+          const y = window.scrollY;
+          toast.textContent = '';
+          setLang(l);
+          // PF2-01: a language switch repaints every painted row; start again from the first page.
+          if (shown > PAGE) shown = PAGE;
+          render();
+          window.scrollTo(0, y);
+          root.querySelector<HTMLButtonElement>(`.lang button[lang="${l}"]`)?.focus({ preventScroll: true });
+        },
       }, LANG_LABEL[l])));
-    return h('header', { class: 'top' },
-      h('div', { class: 'brand' },
-        h('img', { class: 'logo', src: '/logo.svg', alt: '', width: '48', height: '48' }),
-        h('div', {}, h('h1', {}, 'Zcash Ledger'), h('p', {}, t('brand.tagline'))),
-      ),
-      switcher,
-    );
+    const brand = h('a', { class: 'brand', href: '/', 'aria-label': t('brand.home') },
+      // The logo lives only here (N5).
+      h('img', { class: 'logo', src: '/logo.svg', alt: '', width: '28', height: '28' }),
+      'Zcash Ledger');
+    brand.addEventListener('click', (e) => {
+      // Ctrl/Cmd/Shift/middle click open a new tab as usual (M-60).
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      newScan();
+    });
+    return h('header', { class: 'top' }, h('div', { class: 'wrap' }, brand, switcher));
   }
 
   function footer() {
+    const sha = COMMIT?.slice(0, 7);
     return h('footer', { class: 'foot' },
-      h('p', {},
-        h('a', { href: REPO_URL, rel: 'noopener noreferrer' }, t('foot.source')),
-        COMMIT ? ` · ${t('foot.commit', { sha: COMMIT.slice(0, 7) })}` : '',
-        ' · ', t('foot.local'),
+      h('div', { class: 'wrap grid' },
+        h('a', { href: REPO_URL, rel: 'noopener noreferrer' }, t('foot.code')),
+        h('a', { href: `${REPO_URL}/blob/main/webzjs/ledger.patch`, rel: 'noopener noreferrer' }, t('foot.patch')),
+        view === 'results' && data?.network === 'test' ? null : h('span', {}, t('foot.rates')),
+        sha ? h('a', { href: `${REPO_URL}/commit/${COMMIT}`, rel: 'noopener noreferrer' }, t('foot.build', { sha }))
+          : h('span', {}, t('foot.dev')),
       ),
     );
   }
 
-  function formView(): HTMLElement[] {
+  // ---------- home: headline, promise, form (or scan in place), who sees what, hero sum ----------
+  function homeView(): HTMLElement {
+    const page = h('div', { class: 'wrap home grid' },
+      h('h1', { class: 'display hl', id: 'intro-title' }, t('home.title')),
+      h('p', { class: 'promise' }, t('home.promise')),
+      // C-06 A: the form sits directly under the headline, «Кто что видит» below it.
+      busy ? scanPanel() : keyForm(),
+      whoSees(),
+      hero(),
+    );
+    if (!busy) queueMicrotask(() => { showFieldError('key'); showFieldError('bd'); updateEstimate(); });
+    return page;
+  }
+
+  function whoSees() {
+    const node = (title: Key, small: Key, text: (Node | string)[], me = false) =>
+      h('div', { class: `node${me ? ' me' : ''}` },
+        h('div', { class: 'box' }, t(title), h('small', {}, small === 'privacy.server' ? 'lightwalletd' : t(small))),
+        h('p', {}, ...text));
+    const wire = (dir: 'r' | 'l') => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 40 12');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      for (const d of dir === 'r' ? ['M0 6H36', 'M31 1L37 6L31 11'] : ['M4 6H40', 'M9 1L3 6L9 11']) {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', d);
+        svg.append(p);
+      }
+      return h('div', { class: 'wire', 'aria-hidden': 'true' }, svg);
+    };
+    const b = (k: Key) => h('b', {}, t(k));
+    return h('section', { class: 'who', 'aria-labelledby': 'h-who' },
+      h('div', { class: 'kicker who-k' }, h('h2', { id: 'h-who' }, t('who.title')),
+        h('a', { class: 'link', href: `${REPO_URL}#readme`, rel: 'noopener noreferrer' }, t('privacy.more'))),
+      h('div', { class: 'dia' },
+        node('who.server', 'privacy.server', [b('who.serverSees'), ` ${t('who.serverSeesText')} `, b('who.serverNot'), ` ${t('who.serverNotText')}`]),
+        wire('r'),
+        node('who.me', 'who.meSmall', [b('who.meLead'), ` ${t('who.meText')}`], true),
+        wire('l'),
+        node('who.rates', 'who.ratesSmall', [`${t('who.ratesText')} `, b('who.ratesLead')]),
+      ),
+    );
+  }
+
+  function keyForm() {
     keyErrorEl = h('p', { id: 'ufvk-error', class: 'field-error', role: 'alert', hidden: true });
     bdErrorEl = h('p', { id: 'birthday-error', class: 'field-error', role: 'alert', hidden: true });
-    bdEstEl = h('p', { id: 'birthday-est', class: 'hint estimate', hidden: true });
+    bdEstEl = h('p', { id: 'birthday-est', class: 'hint', hidden: true });
     keyInput.placeholder = t('key.placeholder');
-    keyInput.disabled = bdInput.disabled = !!busy;
+    bdInput.placeholder = t('birthday.placeholder');
+    keyInput.disabled = bdInput.disabled = false;
 
+    const eyeLabel = () => t(keyVisible ? 'key.hide' : 'key.show');
     const eye = h('button', {
-      type: 'button', class: 'eye', 'aria-controls': 'ufvk', 'aria-pressed': String(keyVisible),
-      // One stable name plus aria-pressed: screen readers say "Show the key, pressed" once, not twice.
-      'aria-label': t('key.showAria'),
+      type: 'button', class: 'reveal', 'aria-controls': 'ufvk', 'aria-pressed': String(keyVisible),
+      'aria-label': t(keyVisible ? 'key.hideAria' : 'key.showAria'),
       onclick: () => {
         keyVisible = !keyVisible;
         applyKeyMask();
-        eye.replaceChildren(icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
+        eye.textContent = eyeLabel();
         eye.setAttribute('aria-pressed', String(keyVisible));
+        eye.setAttribute('aria-label', t(keyVisible ? 'key.hideAria' : 'key.showAria'));
       },
-    }, icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
+    }, eyeLabel());
     applyKeyMask();
 
-    forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
-    scanBtn = h('button', { type: 'submit', class: 'primary', disabled: !!busy },
-      busy ? (busy.pct != null && lastSource === 'webzjs' ? t('scan.busyPct', { pct: busy.pct }) : t('scan.busy')) : t('scan.button'));
+    // B6: the danger action sits by the key field, away from Scan.
+    forgetBtn = h('button', { type: 'button', class: 'btn danger small-btn', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
 
-    const form = h('form', { class: 'card key-form', novalidate: true, autocomplete: 'off', 'aria-labelledby': 'intro-title' },
-      // Key
+    // M-21: the UFVK explanation is a real disclosure (keyboard and touch), not a title tooltip.
+    const what = h('p', { id: 'ufvk-what', class: 'hint what-ufvk', hidden: !ufvkWhatOpen }, t('key.whatText'));
+    const abbr = h('button', {
+      type: 'button', class: 'abbr', 'aria-expanded': String(ufvkWhatOpen), 'aria-controls': 'ufvk-what',
+      'aria-label': t('key.what'),
+    }, 'UFVK');
+    const setWhat = (open: boolean) => {
+      ufvkWhatOpen = open;
+      what.hidden = !open;
+      abbr.setAttribute('aria-expanded', String(open));
+    };
+    abbr.addEventListener('click', () => setWhat(!ufvkWhatOpen));
+    abbr.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ufvkWhatOpen) { e.preventDefault(); setWhat(false); } });
+    what.addEventListener('keydown', (e) => { if (e.key === 'Escape') setWhat(false); });
+
+    // Step-by-step help (Zodl screenshots, explorer, by date); keeps its open state across re-renders.
+    const how = birthdayHelp(() => (keyPresent() ? keyNetwork() : 'main'), (height) => {
+      bdInput.value = String(height);
+      if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
+      updateEstimate();
+      bdInput.focus();
+    }, howOpen);
+    how.addEventListener('toggle', () => { howOpen = how.open; });
+
+    const form = h('form', { class: 'form', novalidate: true, autocomplete: 'off', 'aria-label': t('home.formAria') },
       h('div', { class: 'field' },
         h('div', { class: 'label-row' },
-          h('label', { for: 'ufvk' }, t('key.label')),
-          forgetBtn,
-        ),
-        h('div', { class: 'control key-box' }, keyInput, eye),
+          h('span', { class: 'label-in' },
+            h('label', { class: 'label', for: 'ufvk' }, t('key.labelText')), ' ', abbr),
+          forgetBtn),
+        what,
+        h('div', { class: 'input' }, keyInput, eye),
         h('p', { id: 'ufvk-hint', class: 'hint' }, t('key.hint')),
         keyErrorEl,
-        h('details', { class: 'more' }, h('summary', {}, t('key.what')), h('p', {}, t('key.whatText'))),
-        privacyBlock(),
       ),
-      // Birthday
       h('div', { class: 'field' },
-        h('label', { for: 'birthday' }, t('birthday.label')),
-        h('div', { class: 'control' }, bdInput),
+        h('label', { class: 'label', for: 'birthday' }, t('birthday.label')),
+        h('div', { class: 'input short' }, bdInput),
         h('p', { id: 'birthday-hint', class: 'hint' }, t('birthday.hint')),
         bdEstEl,
         bdErrorEl,
-        birthdayHelp(() => (keyPresent() ? keyNetwork() : 'main'), (height) => {
-          bdInput.value = String(height);
-          if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
-          updateEstimate();
-          bdInput.focus();
-        }),
+        how,
       ),
-      // Actions: secondary left, primary right (B4); on phones primary on top (CSS).
-      h('div', { class: 'form-actions' },
-        h('button', { type: 'button', class: 'secondary', disabled: !!busy, onclick: () => void run('sample') }, t('sample.button')),
-        scanBtn,
+      h('div', { class: 'actions' },
+        h('button', { type: 'submit', class: 'btn primary' }, t('scan.button')),
+        h('button', { type: 'button', class: 'btn', onclick: () => void run('sample') }, t('sample.button')),
+        h('button', { type: 'button', class: 'link json', 'aria-describedby': 'import-hint', onclick: () => fileInput.click() }, t('import.button')),
       ),
-      h('div', { class: 'alt-source' },
-        h('button', { type: 'button', class: 'text', disabled: !!busy, onclick: () => fileInput.click() }, t('import.button')),
-        h('span', { class: 'hint' }, t('import.hint')),
-      ),
+      h('p', { id: 'import-hint', class: 'hint import-hint' }, t('import.hint')),
     );
     form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-
-    // While scanning or after a failure, that card goes first so it is visible without scrolling (A3, E1).
-    const intro = h('section', { class: 'intro', hidden: !!(busy || failure) },
-      h('p', { class: 'eyebrow' }, h('img', { src: '/logo.svg', alt: '', width: '20', height: '20' }), t('intro.eyebrow')),
-      h('h2', { id: 'intro-title' }, t('intro.title')),
-      h('p', {}, t('intro.lead')),
-      h('ul', { class: 'chips', 'aria-label': 'Zcash' },
-        ...['Orchard', 'Sapling', t('intro.chip.ufvk'), t('intro.chip.any')].map((c) => h('li', {}, c))),
-    );
-    const out: HTMLElement[] = [intro];
-    if (busy) out.push(progressCard());
-    else if (failure) out.push(failureCard(failure));
-    out.push(form);
-
-    // Restore field errors after a re-render (e.g. language switch).
-    queueMicrotask(() => { showFieldError('key'); showFieldError('bd'); updateEstimate(); });
-    return out;
+    return form;
   }
 
-  function privacyBlock() {
-    const box = (title: Key, text: Key, cls: string) =>
-      h('div', { class: `flow-box ${cls}` }, h('strong', {}, t(title)), h('span', {}, t(text)));
-    return h('div', { class: 'privacy' },
-      h('p', { class: 'privacy-line' }, h('strong', {}, t('privacy.line'))),
-      h('details', { class: 'more' },
-        h('summary', {}, t('privacy.how')),
-        h('div', { class: 'flow' },
-          box('privacy.browser', 'privacy.browserText', 'local'),
-          h('span', { class: 'flow-arrow', 'aria-hidden': 'true' }, '⇄'),
-          h('div', { class: 'flow-col' },
-            box('privacy.server', 'privacy.serverText', 'remote'),
-            box('privacy.prices', 'privacy.pricesText', 'remote'),
-          ),
-        ),
-        h('p', {}, h('a', { href: `${REPO_URL}#readme`, rel: 'noopener noreferrer' }, t('privacy.more'))),
-      ),
-    );
+  // ---------- scan, in place of the form ----------
+  function stageList(): { key: Key; done: boolean; now: boolean }[] {
+    if (!busy) return [];
+    if (busy.source === 'webzjs') {
+      const order: ScanProgress['stage'][] = ['init', 'syncing', 'enhancing'];
+      const idx = busy.stage === 'reading' || busy.stage === 'done' ? 2 : Math.max(0, order.indexOf(busy.stage));
+      return (['scan.st.init', 'scan.st.syncing', 'scan.st.enhancing'] as Key[])
+        .map((key, i) => ({ key, done: i < idx, now: i === idx }));
+    }
+    // UX2-04: sample rates are constants, so the sample has one step.
+    if (busy.source === 'sample') return [{ key: 'scan.st.sample', done: false, now: true }];
+    const idx = busy.stage === 'reading' || busy.stage === 'done' ? 1 : 0;
+    return (['scan.st.import', 'scan.st.rates'] as Key[])
+      .map((key, i) => ({ key, done: i < idx, now: i === idx }));
   }
 
-  function progressCard() {
-    const fill = h('div', { class: 'bar-fill' });
-    const bar = h('div', {
-      class: 'bar', role: 'progressbar', 'aria-label': t('progress.title'),
-      'aria-valuemin': '0', 'aria-valuemax': '100',
-    }, fill);
-    const msg = h('p', { class: 'progress-msg', role: 'status', 'aria-live': 'polite' });
-    progressEl = h('section', { class: 'card progress', 'aria-labelledby': 'progress-title' },
-      h('h2', { id: 'progress-title' }, t('progress.title')),
-      bar,
-      msg,
-      lastSource === 'webzjs' ? h('p', { class: 'hint' }, t('progress.long')) : null,
-      h('div', { class: 'form-actions' },
-        h('button', { type: 'button', class: 'secondary', onclick: cancel }, t('progress.cancel'))),
+  function scanPanel() {
+    const b = busy!;
+    const scan = b.source === 'webzjs';
+    progressEl = h('section', { class: 'scanp', 'aria-labelledby': 'progress-title', 'aria-busy': 'true' },
+      h('h2', { class: 'h3', id: 'progress-title', tabindex: '-1' }),
+      h('ol', { class: 'stages', 'aria-label': t('scan.stagesAria') }),
+      // Indeterminate on purpose: no aria-valuenow, so screen readers do not announce a fake percent.
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': t('scan.barAria') }, h('i', {})),
+      // Created empty and filled after insertion, so the first stage is announced too (M-20).
+      h('p', { class: 'sr stage-live', role: 'status', 'aria-live': 'polite' }),
+      h('p', { class: 'counters' }),
+      scan ? h('div', { class: 'sees' },
+        h('p', {}, h('b', {}, t('scan.host', { host: hostOf(b.network) })), ' ', t('scan.sees', { height: fmtInt(b.height) })),
+        h('p', {}, t('scan.devtools')),
+        h('p', { class: 'muted' }, t('progress.long')),
+      ) : null,
+      h('div', { class: 'cancel' },
+        h('button', { type: 'button', class: 'btn', onclick: cancel }, t(scan ? 'progress.stopWaiting' : 'progress.cancel')),
+        // Only a real scan can keep running in the background (M-36).
+        scan ? h('p', { class: 'hint' }, t('scan.cancelHint')) : null),
     );
-    paintProgress();
+    paintProgress(false);
+    requestAnimationFrame(() => paintProgress());
     return progressEl;
   }
 
-  function paintProgress() {
-    if (!busy) return;
-    if (scanBtn) {
-      scanBtn.textContent = busy.pct != null && lastSource === 'webzjs'
-        ? t('scan.busyPct', { pct: busy.pct }) : t('scan.busy');
-    }
-    if (!progressEl) return;
-    const bar = progressEl.querySelector<HTMLElement>('.bar')!;
-    const fill = progressEl.querySelector<HTMLElement>('.bar-fill')!;
-    const msg = progressEl.querySelector<HTMLElement>('.progress-msg')!;
-    if (busy.pct != null) {
-      bar.classList.remove('indeterminate');
-      bar.setAttribute('aria-valuenow', String(busy.pct));
-      fill.style.width = `${busy.pct}%`;
-    } else {
-      bar.classList.add('indeterminate');
-      bar.removeAttribute('aria-valuenow');
-      fill.style.width = '';
-    }
-    msg.textContent = busy.pct != null ? `${busy.message} · ${busy.pct}%` : busy.message;
+  function paintProgress(announceStage = true) {
+    if (!busy || !progressEl) return;
+    const list = stageList();
+    const cur = Math.max(0, list.findIndex((s) => s.now));
+    progressEl.querySelector('#progress-title')!.textContent =
+      t(busy.source === 'webzjs' ? 'scan.title' : 'scan.titleFile', { n: cur + 1, total: list.length });
+    progressEl.querySelector('.stages')!.replaceChildren(...list.map((s) => h('li', {
+      class: s.now ? 'now' : '', 'aria-current': s.now ? 'step' : undefined,
+    }, h('span', {}, t(s.key)), h('span', { class: 'st' }, t(s.done ? 'scan.done' : s.now ? 'scan.now' : 'scan.wait')))));
+    const liveEl = progressEl.querySelector<HTMLElement>('.stage-live')!;
+    const stageText = t(list[cur].key);
+    if (announceStage && liveEl.textContent !== stageText) liveEl.textContent = stageText; // announce stage changes only
+    paintCounters();
   }
 
-  function failureCard(f: Failure) {
-    return h('section', { class: 'card failure', role: 'alert', 'aria-labelledby': 'fail-title' },
-      h('h2', { id: 'fail-title', tabindex: '-1' }, icon('warn'), h('span', {}, t(`fail.title.${f.kind}` as Key))),
-      h('p', {}, f.invalidRow ? t('err.row', { row: f.invalidRow.row, field: f.invalidRow.field })
-        : t(`fail.do.${f.kind}` as Key)),
-      f.keyErased ? h('p', { class: 'hint' }, t('fail.keyErased')) : null,
-      f.detail ? h('details', { class: 'more' }, h('summary', {}, t('fail.details')), h('pre', { class: 'mono' }, f.detail)) : null,
-      h('div', { class: 'form-actions' },
-        f.kind === 'birthday' ? h('button', {
-          type: 'button', class: 'secondary', onclick: () => { bdInput.focus(); bdInput.select(); },
-        }, t('empty.action')) : null,
-        f.kind === 'birthday' ? null : h('button', {
-          type: 'button', class: 'secondary',
-          onclick: () => {
-            if (lastSource === 'webzjs') submit();
-            else if (lastSource === 'import') fileInput.click();
-            else void run('sample');
-          },
-        }, t('fail.retry'))),
+  function paintCounters() {
+    if (!busy || !progressEl) return;
+    const c = progressEl.querySelector<HTMLElement>('.counters');
+    if (!c) return;
+    // Only the localised elapsed time: the chain's raw English line stays in the developer details (M-11).
+    // Block count from the chain's progress line, localised (the raw English line is never shown).
+    const blocks = busy.stage === 'syncing' && busy.source === 'webzjs' ? /\d[\d,  ]*/.exec(busy.detail)?.[0] : null;
+    const n = blocks ? Number(blocks.replace(/[^\d]/g, '')) : 0;
+    c.replaceChildren(
+      n ? h('span', { class: 'nw' }, t('progress.sync', { blocks: fmtInt(n) })) : '',
+      n ? ' · ' : '',
+      h('span', { class: 'nw' }, t('scan.elapsed', { t: elapsedText(Date.now() - busy.start) })));
+  }
+
+  // ---------- hero: one sample payment as two true column sums (M-07) ----------
+  function hero(): HTMLElement {
+    const L = lang();
+    // Built once per language and never re-animated on later renders (M-51).
+    if (heroCache?.lang === L && heroCache.cur === cur()) return heroCache.el;
+    const row = (label: Key, sub: string, z: bigint, cls = '', mark = false) =>
+      h('div', { class: `eq-row ${cls}` },
+        h('div', { class: 'eq-l' }, h('b', {}, mark ? h('span', { class: 'mk' }, t(label)) : t(label)), h('span', {}, sub)),
+        h('div', { class: `eq-n${cls.includes('eq-exp') ? ' out' : ''}` }, mark ? h('span', { class: 'mk' }, zecNode(z)) : zecNode(z)));
+    const r = buildReport([HERO_TX], SAMPLE_RATES, {}, cur()).rows[0];
+    const cell = (c: 'k' | 'u') => {
+      const v = c === 'k' ? r.amountFiat : r.amountUsd;
+      return h('span', { class: 'nw' }, v == null ? '—' : `${minorText(BigInt(Math.round(v * 100)), L)}${NBSP}${unit(c)}`);
+    };
+    const rate = t('hero.rate', { date: dayText(HERO.date, L), rate: rateText(r, L) }).replace(/ ZEC/g, `${NBSP}ZEC`);
+    const el = h('aside', { class: 'eq', 'aria-label': t('hero.aria') },
+      h('div', { class: 'eq-cap' },
+        h('span', {}, t('hero.cap', { date: dayText(HERO.date, L), pool: poolName(HERO_TX.pool) })),
+        h('span', { class: 'nw' }, `txid ${shortTxid(HERO.txid)}`)),
+      h('div', { class: 'eq-lines' },
+        // Block 1: what left the wallet. The rule is a true sum: −2.5 + 1.69985 = −0.80015.
+        row('hero.spent', t('hero.spentSub', { date: dayText(HERO.noteDate, L) }), -HERO.spent),
+        row('hero.change', t('hero.changeSub'), HERO_CHANGE, 'chg', true),
+        h('div', { class: 'eq-sub', 'aria-hidden': 'true' }),
+        row('hero.out', t('hero.outSub'), -HERO_OUT, 'eq-tot'),
+        // Block 2: the same amount in the books. −0.8 + −0.00015 = −0.80015.
+        h('div', { class: 'eq-book' }, t('hero.book')),
+        row('hero.exp', t('hero.expSub', { memo: HERO_TX.memo ?? '' }), -HERO.expense, 'eq-exp'),
+        row('hero.fee', t('hero.feeSub'), -HERO.fee),
+        h('div', { class: 'eq-dbl', 'aria-hidden': 'true' }),
+        row('hero.bookSum', t('hero.bookSumSub'), -HERO_OUT, 'eq-res'),
+      ),
+      h('div', { class: 'eq-fiat' },
+        h('div', { class: 'v out' }, ...fiatOrder().map(cell)),
+        h('p', { class: 'r' }, rate)),
+      h('p', { class: 'eq-note' }, t('hero.note', {
+        out: zecText(-HERO_OUT, L), exp: zecText(-HERO.expense, L), fee: zecText(-HERO.fee, L),
+      })),
+    );
+    heroCache = { lang: L, cur: cur(), el };
+    return el;
+  }
+
+  // ---------- failure and empty states ----------
+  function sideList(title: Key, items: [Key, string | Node][]) {
+    return h('aside', { class: 'side', 'aria-labelledby': 'h-side' },
+      h('h2', { class: 'kicker', id: 'h-side' }, t(title)),
+      h('dl', {}, ...items.map(([k, v]) => h('div', {}, h('dt', {}, t(k)), h('dd', {}, v)))));
+  }
+
+  /**
+   * Stage name for the developer list. In «init» the scanner loads WASM, checks the key, then asks the
+   * server for the tip: name the part that failed (SC-04, SC2-01, I18-2-06).
+   */
+  function stageName(f: Failure): string | null {
+    if (!f.stage) return null;
+    if (f.stage === 'init') {
+      if (f.wasmLoad) return t('scan.st.init');
+      if (f.kind === 'key') return t('stage.key');
+      if (f.kind === 'network') return t('stage.connect');
+    }
+    return t(f.stage === 'init' ? 'scan.st.init' : f.stage === 'syncing' ? 'scan.st.syncing' : 'scan.st.enhancing');
+  }
+
+  function failureState(f: Failure) {
+    const what: Key = f.source === 'webzjs' ? 'fail.whatScan' : f.source === 'import' ? 'fail.whatImport' : 'fail.whatSample';
+    const items: [Key, string | Node][] = [];
+    if (f.source === 'webzjs') {
+      items.push(['side.server', `https://${hostOf(f.network)}`], ['side.net', t(f.network === 'main' ? 'net.main' : 'net.test')]);
+      const st = stageName(f);
+      if (st) items.push(['side.stage', st]);
+      items.push(['side.sent', t(f.wasmLoad ? 'side.sentNone' : 'side.sentVal')]);
+      // The chain's own progress line, untranslated on purpose (M-11).
+      if (f.lastStep) items.push(['side.lastStep', h('span', { lang: 'en' }, f.lastStep)]);
+    } else {
+      items.push(f.source === 'import' ? ['side.file', f.fileName ?? 'JSON'] : ['side.source', t('sample.banner')]);
+      items.push(['side.sent', t('side.noKey')]);
+    }
+    if (f.detail) items.push(['side.answer', h('span', { lang: 'en' }, f.detail)]);
+
+    // C-10 A: the primary button does what the error needs.
+    type Act = { key: Key; run: () => void };
+    const retryAct: Act = { key: 'fail.retry', run: () => retry(f) };
+    const sampleAct: Act = { key: 'sample.button', run: () => void run('sample') };
+    const fileAct: Act = { key: 'fail.action.import', run: () => fileInput.click() };
+    const keyAct: Act = { key: 'fail.action.key', run: () => newScan() };
+    let primary: Act;
+    const rest: Act[] = [];
+    if (f.source === 'import') {
+      primary = fileAct;
+      rest.push(sampleAct);
+    } else if (f.source === 'sample') {
+      primary = retryAct;
+    } else if (f.kind === 'key') {
+      primary = keyAct;
+      rest.push(sampleAct);
+    } else if (f.kind === 'birthday') {
+      // The chain says the birthday is above its tip: fix the height, the key has to be pasted again.
+      primary = { key: 'fail.action.birthday', run: () => editBirthday() };
+      rest.push(sampleAct);
+    } else if (f.kind === 'wasm' || f.kind === 'isolation') {
+      primary = sampleAct;
+      rest.push({ key: 'import.button', run: () => fileInput.click() }, keyAct);
+    } else {
+      primary = retryAct;
+      rest.push(sampleAct, { key: 'res.new', run: () => newScan() });
+    }
+
+    // QD2-03, UX2-02: the reason on its own «Ошибка:» line, then an action under «Что сделать:».
+    let reason: string | null = null;
+    let todo: string;
+    if (f.tooBigMb) {
+      reason = t('err.fileTooBig', { n: new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(f.tooBigMb), max: MAX_FILE_MB });
+      todo = t('fail.do.tooBig', { max: MAX_FILE_MB });
+    } else if (f.invalidRow) {
+      reason = f.invalidRow.field === 'row'
+        ? t('err.rowNotObject', { row: f.invalidRow.row })
+        : t('err.rowField', { row: f.invalidRow.row, field: f.invalidRow.field });
+      todo = t('fail.do.importRow');
+    } else todo = t(`fail.do.${f.kind}` as Key);
+    const title: Key = f.tooBigMb ? 'fail.title.tooBig'
+      : f.wasmLoad && f.kind !== 'wasm' && f.kind !== 'isolation' ? 'fail.title.wasmLoad' : `fail.title.${f.kind}` as Key;
+
+    return h('section', { class: 'wrap state grid', 'aria-labelledby': 'fail-title' },
+      h('h1', { class: 'h2 t', id: 'fail-title', tabindex: '-1' }, t(title)),
+      h('p', { class: 'what' }, t(what)),
+      h('div', { class: 'do', role: 'alert' },
+        reason ? h('p', { class: 'reason' }, h('b', {}, t('err.prefix')), ' ', reason) : null,
+        h('p', { class: 'todo' }, h('b', {}, t('todo')), ' ', todo),
+        // fail.whatScan already says the key was erased (M-33).
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', class: 'btn primary', onclick: primary.run }, t(primary.key)),
+          ...rest.map((a) => h('button', { type: 'button', class: 'btn', onclick: a.run }, t(a.key)))),
+        f.source !== 'sample' && primary !== sampleAct ? h('p', { class: 'hint' }, t('fail.sampleHint')) : null,
+      ),
+      sideList('side.dev', items),
+    );
+  }
+
+  function emptyState(d: Data) {
+    const imp = d.source === 'import';
+    const height = d.birthdayHeight ? fmtInt(d.birthdayHeight) : '—';
+    const date = d.birthdayHeight ? fmtDate(utcDate(estimateTime(d.network, d.birthdayHeight))) : '';
+    const items: [Key, string][] = [
+      ['side.source', d.source === 'import' ? d.fileName ?? 'JSON' : `lightwalletd ${hostOf(d.network)}`],
+    ];
+    if (!imp) items.push(['side.net', t(d.network === 'main' ? 'net.main' : 'net.test')], ['side.from', height]);
+    items.push(['side.found', '0']);
+    return h('section', { class: 'wrap state grid', 'aria-labelledby': 'results-title' },
+      h('h1', { class: 'h2 t', id: 'results-title', tabindex: '-1' }, t('empty.title')),
+      h('p', { class: 'what' }, imp ? t('empty.whyImport') : t('empty.whatScan', { height })),
+      imp ? null : h('div', { class: 'why' },
+        h('h2', { class: 'kicker' }, t('empty.whyTitle')),
+        h('p', {}, h('b', {}, t('empty.why1b')), ' ', t('empty.why1', { height, date })),
+        h('p', {}, h('b', {}, t('empty.why2b')), ' ', t('empty.why2'))),
+      h('div', { class: 'do' },
+        h('p', { class: 'todo' }, h('b', {}, t('todo')), ' ', t(imp ? 'empty.todoImport' : 'empty.todo')),
+        !imp && d.source === 'webzjs' ? h('p', { class: 'hint' }, t('empty.keyAgain')) : null,
+        h('div', { class: 'actions' },
+          imp ? h('button', { type: 'button', class: 'btn primary', onclick: () => fileInput.click() }, t('empty.actionImport'))
+            : h('button', { type: 'button', class: 'btn primary', onclick: editBirthday }, t('empty.action')),
+          h('button', { type: 'button', class: 'btn', onclick: () => newScan() }, t('res.new'))),
+      ),
+      sideList('side.scanned', items),
     );
   }
 
   // ---------- results ----------
   function resultsView(d: Data): HTMLElement[] {
-    const sourceText = d.source === 'sample' ? t('res.source.sample')
-      : d.source === 'import' ? t('res.source.import', { file: d.fileName ?? 'JSON' })
-        : t('res.source.webzjs', { net: t(d.network === 'main' ? 'net.main' : 'net.test') });
-    forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
-
-    // Dates can only fall between the first transaction (or Zcash launch) and today.
-    const dates = d.txs.filter((x) => x.timestamp != null).map((x) => utcDate(x.timestamp as number)).sort();
-    const today = new Date().toISOString().slice(0, 10);
-    const minDate = dates[0] ?? ZCASH_LAUNCH;
-    const maxDate = dates.length && dates[dates.length - 1] > today ? dates[dates.length - 1] : today;
-    const from = h('input', { id: 'f-from', type: 'date', value: filter.from, min: minDate, max: maxDate, 'aria-label': t('filter.from') });
-    const to = h('input', { id: 'f-to', type: 'date', value: filter.to, min: minDate, max: maxDate, 'aria-label': t('filter.to') });
-    const clamp = (v: string) => (!v ? '' : v < minDate ? minDate : v > maxDate ? maxDate : v);
-    const syncBounds = () => {
-      from.max = to.value || maxDate;
-      to.min = from.value || minDate;
-    };
-    // Quick presets, counted back from the last day we can show (today or the last transaction).
-    const end = maxDate;
-    const [ey, em] = end.split('-').map(Number);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const qStart = Math.floor((em - 1) / 3) * 3 + 1;
-    const presets: [Key, string, string][] = [
-      ['preset.month', `${ey}-${pad(em)}-01`, end],
-      ['preset.quarter', `${ey}-${pad(qStart)}-01`, end],
-      ['preset.year', `${ey}-01-01`, end],
-      ['preset.all', '', ''],
-    ];
-    const chip = h('span', { class: 'range-chip', 'aria-live': 'polite' });
-    const presetBtns = presets.map(([key, a, b]) => {
-      const btn = h('button', { type: 'button', class: 'preset', 'aria-pressed': 'false' }, t(key));
-      btn.addEventListener('click', () => {
-        from.value = a && a < minDate ? minDate : a;
-        to.value = b;
-        onFilter();
-      });
-      return btn;
-    });
-    const markPreset = () => {
-      // Only the first matching preset lights up (quarter and year can clamp to the same range).
-      const hit = presets.findIndex(([, a, b]) => from.value === (a && a < minDate ? minDate : a) && to.value === b);
-      presetBtns.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === hit)));
-      chip.textContent = from.value || to.value
-        ? `${from.value ? fmtDate(from.value) : '…'} – ${to.value ? fmtDate(to.value) : '…'}`
-        : '';
-      chip.hidden = !chip.textContent;
-      if (!chip.hidden && !reducedMotion()) chip.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
-    };
-    const onFilter = () => {
-      filter.from = from.value; filter.to = to.value; syncBounds(); markPreset(); paintReport();
-    };
-    // While someone types a year, the browser reports half-typed dates (0002-10-03, 20261-…).
-    // Apply only dates already in range; fix anything else when the field loses focus.
-    const commit = (input: HTMLInputElement, other: HTMLInputElement, isFrom: boolean, typing: boolean) => {
-      const v = input.value;
-      if (typing && v && clamp(v) !== v) return;
-      input.value = clamp(v);
-      if (input.value && other.value && (isFrom ? input.value > other.value : input.value < other.value)) other.value = input.value;
-      if (from.value !== filter.from || to.value !== filter.to) onFilter();
-    };
-    from.addEventListener('change', () => commit(from, to, true, document.activeElement === from));
-    to.addEventListener('change', () => commit(to, from, false, document.activeElement === to));
-    from.addEventListener('blur', () => commit(from, to, true, false));
-    to.addEventListener('blur', () => commit(to, from, false, false));
-    syncBounds();
-    markPreset();
-
-    // Reset: the two dates fly into the button and turn into a bin for a moment.
-    const resetBtn = h('button', { type: 'button', class: 'text reset' },
-      h('span', { class: 'reset-label' }, t('filter.reset')), icon('trash'));
-    resetBtn.addEventListener('click', () => {
-      const values = [from, to].filter((i) => i.value);
-      const animate = values.length > 0 && !reducedMotion();
-      if (animate) flyIntoBin(values, resetBtn);
-      from.value = to.value = '';
-      // Repaint after the dates land, so the table does not jump while they fly.
-      if (animate) setTimeout(onFilter, 860); else onFilter();
-    });
-
-    reportEl = h('div', { class: 'report' });
-    const out: HTMLElement[] = [
-      h('div', { class: 'result-bar' },
-        h('div', {},
-          h('p', { class: 'source' }, sourceText),
-          keyErasedAfterScan && d.source === 'webzjs' ? h('p', { class: 'hint' }, t('res.keyErased')) : null,
-        ),
-        h('div', { class: 'actions' },
-          forgetBtn,
-          h('button', { type: 'button', class: 'secondary', onclick: newScan }, t('res.new'))),
-      ),
-      d.source === 'sample'
-        ? h('p', { class: 'banner' }, h('strong', {}, t('sample.banner')), ' ', t('sample.bannerText'))
-        : h('span', { hidden: true }),
-      reportEl,
-    ];
-    // Toolbar (filter + CSV) is built once and inserted by paintReport, so date inputs keep focus.
-    toolbarEl = h('div', { class: 'toolbar' },
-      h('div', { class: 'tool period', role: 'group', 'aria-labelledby': 'f-period' },
-        h('span', { class: 'tool-label', id: 'f-period' }, t('filter.legend'), chip),
-        h('div', { class: 'tool-row' },
-          from,
-          h('span', { class: 'dash', 'aria-hidden': 'true' }, '–'),
-          to,
-          resetBtn,
-        ),
-        h('div', { class: 'presets', role: 'group', 'aria-label': t('preset.label') }, ...presetBtns),
-      ),
-      currencyPicker(),
-      h('div', { class: 'tool export', role: 'group', 'aria-labelledby': 'f-export' },
-        h('span', { class: 'tool-label', id: 'f-export' }, t('export.label')),
-        h('div', { class: 'tool-row' },
-          downloadFx(h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button'))),
-          downloadFx(h('button', { type: 'button', class: 'primary', onclick: () => exportXlsx(d) }, t('xlsx.button'))),
-        ),
-        h('p', { class: 'hint' }, t('csv.warn')),
-      ),
-    );
+    const sample = d.source === 'sample';
+    const out: HTMLElement[] = [];
+    if (sample) {
+      const file = 'zcash-ledger-SAMPLE.csv';
+      const text = t('sample.text');
+      const at = text.indexOf(file);
+      out.push(h('div', { class: 'wrap' }, h('div', { class: 'band', role: 'note' },
+        h('b', {}, t('sample.lead')), ' ',
+        h('span', {}, ...(at < 0 ? [text] : [text.slice(0, at), h('span', { class: 'nw' }, file), text.slice(at + file.length)])),
+        h('button', { type: 'button', class: 'link', onclick: () => newScan() }, t('sample.own')))));
+    }
+    phEl = h('div', { class: 'res-head' });
+    preEl = h('div', { class: 'res-pre' });
+    bodyEl = h('div', { class: 'report' });
+    out.push(phEl, preEl, toolsEl, bodyEl);
     paintReport();
     return out;
   }
 
-  let toolbarEl: HTMLElement | null = null;
-
-  function currencyPicker() {
-    const options = CURRENCIES.map((code) => ({ code, symbol: currencySymbol(code), name: currencyTitle(code) }));
-    const menu = currencyMenu('f-currency', 'f-currency-label', options, getCurrency(), (code) => {
-      setCurrency(code);
-      paintReport();
-      countUp(reportEl);
-    });
-    return h('div', { class: 'tool currency' },
-      h('span', { class: 'tool-label', id: 'f-currency-label' }, t('cur.label')),
-      h('div', { class: 'tool-row' }, menu),
-      h('p', { class: 'hint' }, t('cur.hint')));
-  }
-
-  /** Report for the selected period. Balance column keeps the true running balance. */
-  function periodReport(d: Data): PricedReport {
-    const currency = getCurrency();
-    const full = buildReport(d.txs, d.prices, d.overrides, currency);
-    if (!filter.from && !filter.to) return full;
-    const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
-    const txs = d.txs.filter((x) => x.timestamp != null && inRange(utcDate(x.timestamp)));
-    const sub = buildReport(txs, d.prices, d.overrides, currency);
-    const keep = new Set(txs.map((x) => x.txid));
-    return { currency, rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
-  }
-
-  function paintReport(focusTxid?: string) {
-    if (!data || !reportEl || !toolbarEl) return;
+  // ---------- memoised report (a language switch or a new type does not rebuild what did not change) ----------
+  interface Cur { report: PricedReport; book: Book; full: Book; byId: Map<string, RawTx> }
+  let memo: { key: string; cur: Cur } | null = null;
+  function current(): Cur | null {
+    if (!data) return null;
+    const key = `${dataVersion}|${ovVersion}|${filter.from}|${filter.to}|${cur()}`;
+    if (memo?.key === key) return memo.cur;
     const d = data;
-    const report = periodReport(d);
-    const nIncomplete = report.rows.filter(r => !r.complete).length;
-    const unknownFees = report.rows.filter(r => r.missingFee).length;
-    // A late birthday misses early income, so the balance dips below zero somewhere: say so.
-    const negative = report.rows.some((r) => r.balanceZec < 0);
-    const reversed = filter.from && filter.to && filter.from > filter.to;
-    toolbarEl.querySelectorAll('button.primary').forEach((b) => b.toggleAttribute('disabled', !report.rows.length));
+    const currency = cur();
+    const full = buildReport(d.txs, d.prices, d.overrides, currency);
+    let report: PricedReport = full;
+    if (filter.from || filter.to) {
+      const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
+      const txs = d.txs.filter((x) => x.timestamp != null && inRange(utcDate(x.timestamp)));
+      const sub = buildReport(txs, d.prices, d.overrides, currency);
+      const keep = new Set(txs.map((x) => x.txid));
+      // Rows of the full report keep the wallet's running balance.
+      report = { currency, rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
+    }
+    const book = buildBook(report.rows, d.txs);
+    const res: Cur = {
+      report, book,
+      // Pending rows are listed whatever the period: they often have no date yet (M-27).
+      full: report === full ? book : buildBook(full.rows, d.txs),
+      byId: new Map(d.txs.map((x) => [x.txid, x])),
+    };
+    memo = { key, cur: res };
+    return res;
+  }
 
-    if (!d.txs.length) {
-      reportEl.replaceChildren(emptyState());
+  function syncPeriod() {
+    const L = lang();
+    const one = filter.from && filter.from === filter.to;
+    const set = !!(filter.from || filter.to);
+    const c = current();
+    const dated = c ? c.full.lines.map((l) => l.row.date).filter(Boolean).sort() : [];
+    const range = (a: string, b: string) => (a === b ? dayText(a, L) : `${dayText(a, L)} – ${dayText(b, L)}`);
+    toolsEl.querySelector('.p-lab')!.textContent = `${t('filter.legend')}:`;
+    // Testnet (TAZ) has no fiat at all, so there is nothing to pick.
+    curSlot.hidden = data?.network === 'test';
+    if (curBuilt !== L) {
+      curBuilt = L;
+      const options = CURRENCIES.map((code) => ({ code, symbol: currencySymbol(code), name: currencyTitle(code) }));
+      const menu = currencyMenu('f-currency', 'f-currency-label', options, cur(), (code) => {
+        setCurrency(code);
+        heroCache = null;
+        paintReport();
+        announce(t('cur.done', { cur: `${code} · ${currencyTitle(code)}` }));
+      });
+      curSlot.replaceChildren(h('span', { class: 'label', id: 'f-currency-label' }, `${t('cur.label')}:`), menu);
+    }
+    if (!set) periodText.textContent = dated.length ? t('period.all', { range: range(dated[0], dated[dated.length - 1]) }) : t('period.allShort');
+    else if (one) periodText.textContent = dayText(filter.from, L);
+    else periodText.textContent = `${filter.from ? dayText(filter.from, L) : '…'} – ${filter.to ? dayText(filter.to, L) : '…'}`;
+    periodToggle.textContent = t(periodOpen ? 'period.done' : 'period.change');
+    periodToggle.setAttribute('aria-expanded', String(periodOpen));
+    periodReset.textContent = t('filter.reset');
+    periodReset.hidden = !set; // only when a period is set (M-13, QD-12)
+    periodFields.hidden = !periodOpen;
+    periodFields.querySelector('legend')!.textContent = t('filter.aria');
+    const labels = periodFields.querySelectorAll('label');
+    labels[0].textContent = t('filter.from');
+    labels[1].textContent = t('filter.to');
+    const today = new Date().toISOString().slice(0, 10);
+    const reversed = Boolean(filter.from && filter.to && filter.from > filter.to);
+    for (const i of [fFrom, fTo]) { i.lang = L; i.max = today; }
+    // A11-2-04: a reversed range marks the field and points at the message.
+    fTo.setAttribute('aria-invalid', String(reversed));
+    if (reversed) fTo.setAttribute('aria-describedby', 'period-msg'); else fTo.removeAttribute('aria-describedby');
+  }
+
+  function paintReport() {
+    const cc = current();
+    if (!data || !cc || !phEl || !bodyEl || !preEl) return;
+    const d = data;
+    const { report, book, full } = cc;
+    const reversed = Boolean(filter.from && filter.to && filter.from > filter.to);
+    const sample = d.source === 'sample';
+    const testnet = d.network === 'test';
+    coin = testnet ? 'TAZ' : 'ZEC';
+    const phone = isPhone();
+    const L = lang();
+    syncPeriod();
+
+    // header: title, source, counts; actions
+    const sourceText = sample ? t('res.source.sample')
+      : d.source === 'import' ? t('res.source.import', { file: d.fileName ?? 'JSON' })
+        : t('res.source.webzjs', { net: t(d.network === 'main' ? 'net.main' : 'net.test') });
+    const sub = [d.source === 'webzjs' && d.birthdayHeight ? t('res.blocks', { height: fmtInt(d.birthdayHeight) }) : '', sourceText]
+      .filter(Boolean).join(' · ');
+    const c = book.counts;
+    const counts: (Node | string)[] = [t('cnt.in', { n: c.inTotals })];
+    if (c.internal) counts.push(t('cnt.int', { n: c.internal }));
+    if (full.counts.pending) counts.push(t('cnt.pend', { n: full.counts.pending }));
+    if (c.partial) counts.push(t('cnt.part', { n: c.partial }));
+    if (c.expired) counts.push(t('cnt.expired', { n: c.expired }));
+    const nOv = Object.keys(d.overrides).length;
+    if (nOv) {
+      counts.push(h('span', {}, t('ovr.count', { n: nOv }), ' · ',
+        h('button', {
+          type: 'button', class: 'link inline', onclick: () => {
+            d.overrides = {};
+            ovVersion++;
+            paintReport();
+            announce(t('ovr.resetDone'));
+            document.getElementById('results-title')?.focus({ preventScroll: true });
+          },
+        }, t('ovr.resetAll'))));
+    }
+    const pendingInCsv = report.rows.filter((r) => r.status === 'pending').length;
+    const csvBtn = h('button', {
+      type: 'button', class: 'btn primary', disabled: !report.rows.length, onclick: () => exportCsv(d),
+    }, t(sample ? 'csv.buttonSample' : 'csv.button'));
+    // Excel: the same rows with real numbers in columns, opens in any locale (main's .xlsx export).
+    const xlsxBtn = h('button', {
+      type: 'button', class: 'btn', disabled: !report.rows.length, onclick: () => exportXlsx(d),
+    }, t(sample ? 'xlsx.buttonSample' : 'xlsx.button'));
+    const newBtn = h('button', { type: 'button', class: 'btn', onclick: () => newScan() }, t('res.new'));
+    // SC2-02: a file or the sample used no key, so there is nothing to forget.
+    forgetBtn = d.source === 'webzjs'
+      ? h('button', { type: 'button', class: 'btn danger', onclick: forget, hidden: !keyPresent() }, t('forget.button')) : null;
+
+    phEl.replaceChildren(h('div', { class: 'wrap ph grid' },
+      h('div', { class: 't' },
+        h('h1', { class: 'h2', id: 'results-title', tabindex: '-1' }, t(sample ? 'res.titleSample' : 'res.title')),
+        h('p', { class: 'sub' }, sub),
+        keyErasedAfterScan && d.source === 'webzjs' ? h('p', { class: 'sub' }, t('res.keyErased')) : null,
+        h('p', { class: 'cnt' }, ...counts.flatMap((x, i) => {
+          const node = typeof x === 'string' ? h('span', { class: 'nw' }, x) : x;
+          return i ? [' · ', node] : [node];
+        }))),
+      h('div', { class: 'a' },
+        h('div', { class: 'a-row' }, forgetBtn, newBtn, xlsxBtn, csvBtn),
+        h('p', { class: 'hint' }, t('csv.warn')),
+        // M-02: the CSV has pending rows that the screen totals leave out; say it next to the button.
+        pendingInCsv ? h('p', { class: 'hint csv-pend' }, t('csv.pendingNote', { n: fmtInt(pendingInCsv) })) : null),
+    ));
+
+    preEl.replaceChildren();
+    const parts: (HTMLElement | null)[] = [];
+    const resetBtn = () => h('button', { type: 'button', class: 'btn', onclick: resetPeriod }, t('filter.reset'));
+
+    if (!report.rows.length) {
+      // Nothing for this period, or nothing at all because every transaction expired (M-13).
+      const set = !!(filter.from || filter.to);
+      const msg = reversed ? t('err.period') : set ? t('empty.period') : t('empty.allExpired', { n: fmtInt(c.expired) });
+      parts.push(h('div', { class: 'wrap' }, h('div', { class: 'empty-period', role: 'status', id: 'period-msg' },
+        h('p', {}, msg), set ? resetBtn() : null)));
+      if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cc.byId));
+      bodyEl.replaceChildren(...parts.filter(Boolean) as HTMLElement[]);
       return;
     }
-    // No jumps: keep the toolbar where the eye is and let the height change glide.
-    const el = reportEl;
-    const anchor = toolbarEl.isConnected ? toolbarEl.getBoundingClientRect().top : null;
-    const oldHeight = el.offsetHeight;
-    el.style.minHeight = `${oldHeight}px`;
-    // Re-inserting the toolbar drops focus to <body>: remember what had it and give it back.
-    const focused = document.activeElement instanceof HTMLElement && toolbarEl.contains(document.activeElement)
-      ? document.activeElement : null;
-    el.replaceChildren(
-      h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
-      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
-      unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
-      d.source === 'webzjs' && d.network === 'test' ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('warn.testnet'))) : h('span', { hidden: true }),
-      negative && d.source === 'webzjs' ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, t('warn.negative'), ' ',
-        h('button', { type: 'button', class: 'text', onclick: editBirthday }, t('empty.action')))) : h('span', { hidden: true }),
-      tiles(report),
-      toolbarEl,
-      report.rows.length ? taxStatement(report.rows, report.currency, grouping, d.source === 'sample', value => {
-        grouping = value;
-        paintReport();
-        reportEl?.querySelector<HTMLButtonElement>('.tax-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
-      }) : h('span', { hidden: true }),
-      h('h2', {}, t('journal.title')),
-      report.rows.length
-        ? ledgerTable(report)
-        : h('div', { class: 'card empty', role: 'status' }, h('p', {}, t(reversed ? 'err.period' : 'empty.period'))),
-      months(report) ?? h('span', { hidden: true }),
-    );
-    if (anchor != null) {
-      const shift = toolbarEl.getBoundingClientRect().top - anchor;
-      if (shift) window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
+
+    if (d.pricesFailed) {
+      const retryBtn = h('button', { type: 'button', class: 'link' }, t('price.retry'));
+      retryBtn.addEventListener('click', async () => {
+        retryBtn.disabled = true;
+        const p = await loadPrices();
+        if (data !== d) return;
+        if (!noPrices(p)) {
+          d.prices = p;
+          d.pricesFailed = false;
+          dataVersion++;
+          paintReport();
+          announce(t('price.loaded'));
+        } else {
+          retryBtn.disabled = false;
+          announce(t('price.failed'));
+        }
+      });
+      parts.push(h('div', { class: 'wrap' }, h('p', { class: 'warn-line', role: 'status' }, icon('warn'),
+        h('span', {}, t('price.failed'), ' ', retryBtn))));
     }
-    settleHeight(el, oldHeight);
-    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-    if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
+    if (c.partial) parts.push(partialNotice(c.partial, d.source));
+    if (c.feeUnknown) parts.push(h('div', { class: 'wrap' }, h('p', { class: 'warn-line' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', c.feeUnknown) })))));
+    // A late birthday misses early income, so the balance dips below zero somewhere: say so (main QA fix).
+    if (d.source === 'webzjs' && report.rows.some((r) => r.balanceZec < 0)) {
+      parts.push(h('div', { class: 'wrap' }, h('p', { class: 'warn-line' }, icon('warn'), h('span', {}, t('warn.negative'), ' ',
+        h('button', { type: 'button', class: 'link inline', onclick: editBirthday }, t('empty.action'))))));
+    }
+
+    const box = h('div', { class: 'wrap ledger-box' });
+    const notes: string[] = [];
+    if (testnet) notes.push(t('net.testnetNote'));
+    else if (!d.pricesFailed && (book.missingRowsK || book.missingRowsU)) {
+      // «*» ties the note to the marked totals (C-02 A).
+      notes.push(`* ${t('totals.missing', { n: plural('row', Math.max(book.missingRowsK, book.missingRowsU)) })}`);
+    }
+    const provisional = report.rows.filter((r) => r.provisionalPrice && (r.amountZec || r.feeZec)).length;
+    if (provisional) notes.push(t('price.provisionalNote', { n: plural('tx', provisional) }));
+    const notesEl = notes.length ? h('p', { class: 'hint sum-notes', id: 'sum-notes' }, notes.join(' '),
+      // ZJ2-01: the live testnet path has no fiat; one click shows what the books look like with it.
+      testnet ? h('span', {}, ' ', h('button', { type: 'button', class: 'link inline', onclick: () => openSample() }, t('net.sampleLink'))) : null) : null;
+
+    if (!book.lines.length) {
+      // Only pending rows: no all-zero equation, no empty table (M-28).
+      parts.push(h('div', { class: 'wrap' }, h('p', { class: 'empty-period', role: 'status' },
+        t('pend.only', { n: fmtInt(full.pending.length) }))));
+      parts.push(pendingBlock(full.pending, phone, cc.byId));
+      bodyEl.replaceChildren(...parts.filter(Boolean) as HTMLElement[]);
+      return;
+    }
+
+    const sumNode = c.inTotals
+      ? summary(book, phone)
+      // Internal transfers only: there is no income or expense, only fees (M-28).
+      : h('p', { class: 'sum-int', role: 'note' }, t('sum.internalOnly', { fee: zecText(book.totals.fee.z, L), unit: coin }));
+    const sumBlock = h('div', { class: 'wrap ledger-box sum-box' }, sumNode, notesEl);
+    if (phone) preEl.replaceChildren(sumBlock); // phone: the figures come before the period control (M-42)
+    else box.append(sumNode, ...(notesEl ? [notesEl] : []));
+
+    const skip = h('a', { class: 'link skip', href: '#totals' }, t('skip.totals'));
+    skip.addEventListener('click', (e) => {
+      e.preventDefault();
+      const tf = document.getElementById('totals');
+      tf?.scrollIntoView({ block: 'center' });
+      tf?.focus({ preventScroll: true });
+    });
+    const region = h('div', {
+      class: 'scroll', tabindex: '0', role: 'region',
+      'aria-label': `${t('journal.title')}, ${t('table.word')}`,
+    }, ledgerTable(book, phone, sample, cc.byId));
+    const wrap = h('div', { class: 'scroll-wrap' }, region);
+    if (phone) {
+      // Fade only while there is more to the right (M-42).
+      const sync = () => {
+        wrap.classList.toggle('scrolled', region.scrollLeft > 0);
+        wrap.classList.toggle('at-end', region.scrollLeft + region.clientWidth >= region.scrollWidth - 1);
+      };
+      region.addEventListener('scroll', sync, { passive: true });
+      requestAnimationFrame(sync);
+      box.append(skip, h('p', { class: 'scroll-hint' }, t('res.scrollHint')), wrap);
+    } else {
+      // Sticky header only works when the box does not scroll sideways (AD-12, see style.css .scroll.fits).
+      // PF2-02: measured only when the width changes (not when «Показать ещё» adds height), and in
+      // one layout: the table's own width against the box, without removing the class first.
+      let lastW = -1;
+      const fit = () => {
+        const w = region.clientWidth;
+        if (w === lastW) return;
+        lastW = w;
+        const table = region.firstElementChild as HTMLElement | null;
+        region.classList.toggle('fits', !!table && table.offsetWidth <= w + 1);
+      };
+      requestAnimationFrame(fit);
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(fit)).observe(wrap);
+      box.append(skip, wrap);
+    }
+    box.append(h('p', { class: 'sr', id: 'type-keys' }, t('row.typeKeys')));
+    parts.push(box);
+    if (full.pending.length) parts.push(pendingBlock(full.pending, phone, cc.byId));
+    if (!testnet) {
+      const tax = taxStatement(report.rows, report.currency, currencySymbol(report.currency), grouping, sample, (value) => { grouping = value; }, taxOpen);
+      tax.addEventListener('toggle', () => { taxOpen = tax.open; });
+      parts.push(tax);
+    }
+    bodyEl.replaceChildren(...parts.filter(Boolean) as HTMLElement[]);
   }
 
-  function emptyState() {
-    return h('section', { class: 'card empty', 'aria-labelledby': 'results-title' },
-      h('h2', { id: 'results-title', tabindex: '-1' }, t('empty.title')),
-      h('p', {}, t('empty.why')),
-      h('div', { class: 'form-actions start' },
-        h('button', { type: 'button', class: 'secondary', onclick: editBirthday }, t('empty.action'))),
-    );
+  function partialNotice(n: number, source: Source) {
+    return h('div', { class: 'wrap' }, h('div', { class: 'notice grid', role: 'status' },
+      h('h2', { class: 'k h3' }, t('part.title', { n })),
+      h('div', { class: 'v' },
+        h('p', {}, t('part.text')),
+        h('p', { class: 'todo' }, h('b', {}, t('todo')), ' ', t(source === 'import' ? 'part.doImport' : 'part.do'))),
+      h('div', { class: 'a' }, source === 'import'
+        ? h('button', { type: 'button', class: 'btn', onclick: () => fileInput.click() }, t('empty.actionImport'))
+        : h('button', { type: 'button', class: 'btn', onclick: () => newScan() }, t('part.action'))),
+    ));
+  }
+
+  function exportName(d: Data, report: PricedReport, ext: 'csv' | 'xlsx') {
+    const dated = report.rows.map((r) => r.date).filter(Boolean).sort();
+    const from = filter.from || dated[0] || new Date().toISOString().slice(0, 10);
+    const to = filter.to || dated[dated.length - 1] || from;
+    // The name carries the period, so two different files never share one name (M-27).
+    const span = from === to ? from : `${from}_${to}`;
+    // The sample keeps its documented name; a chosen period is added, as for files (UX2-05).
+    return d.source === 'sample' ? `zcash-ledger-SAMPLE${filter.from || filter.to ? `-${span}` : ''}.${ext}`
+      : `zcash-ledger-${span}${d.network === 'test' ? '-testnet' : ''}.${ext}`;
   }
 
   function exportCsv(d: Data) {
-    const report = periodReport(d);
-    const day = new Date().toISOString().slice(0, 10);
-    const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv' : `zcash-ledger-${day}.csv`;
-    download(name, toCsv(report, d.network), 'text/csv;charset=utf-8');
+    // A double click gives one file (M-60).
+    if (Date.now() - csvAt < 1000) return;
+    csvAt = Date.now();
+    const c = current();
+    if (!c) return;
+    const name = exportName(d, c.report, 'csv');
+    download(name, toCsv(c.report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
   }
 
   function exportXlsx(d: Data) {
-    const report = periodReport(d);
-    const day = new Date().toISOString().slice(0, 10);
-    const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.xlsx' : `zcash-ledger-${day}.xlsx`;
+    if (Date.now() - xlsxAt < 1000) return;
+    xlsxAt = Date.now();
+    const c = current();
+    if (!c) return;
+    const name = exportName(d, c.report, 'xlsx');
     const headers = {
       date: t('xl.date'), type: t('xl.type'), amount_zec: t('xl.amountZec'), fee_zec: t('xl.feeZec'),
       price_usd: t('xl.priceUsd'), amount_usd: t('xl.amountUsd'), price_fiat: t('xl.priceFiat'),
-      amount_fiat: t('xl.amountFiat'), balance_zec: t('xl.balanceZec'), fee_usd: t('xl.feeUsd'), fee_fiat: t('xl.feeFiat'), memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
+      amount_fiat: t('xl.amountFiat'), balance_zec: t('xl.balanceZec'), fee_usd: t('xl.feeUsd'), fee_fiat: t('xl.feeFiat'),
+      memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
       pool: t('xl.pool'), status: t('xl.status'), complete: t('xl.complete'), price_provisional: t('xl.provisional'),
     };
     const values = {
       income: t('income'), expense: t('expense'), transfer: t('transfer'), fee: t('fee'),
       confirmed: t('xl.confirmed'), pending: t('xl.pending'), yes: t('xl.yes'), no: t('xl.no'), total: t('xl.total'),
-      ...Object.fromEntries(Object.entries(POOL_NAME).map(([k, v]) => [k, v.includes('.') ? t(v as Key) : v])),
+      ...Object.fromEntries((Object.keys(POOL_NAME) as RawTx['pool'][]).map((k) => [k, poolName(k)])),
     };
-    download(name, toXlsx(ledgerSheet(report, { sheet: t('xl.sheet'), headers, values })),
+    download(name, toXlsx(ledgerSheet(c.report, { sheet: t('xl.sheet'), headers, values })),
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     say(t('xlsx.done', { file: name }));
   }
 
-  function tiles(r: PricedReport) {
-    const x = r.totals;
-    const tile = (label: Key, zec: number, usd: number, local: number, cls: string, sign = '') =>
-      h('div', { class: `tile ${cls}` },
-        h('span', { class: 'label' }, t(label)),
-        h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        h('span', { class: 'fiat local', 'data-v': String(local), 'data-cur': r.currency }, fmtFiat(local, r.currency)),
-        r.currency === 'USD' ? null : h('span', { class: 'fiat' }, fmtUsd(usd)),
-      );
-    const cents = (n: number) => Math.round(n * 100) / 100;
-    const missing = r.rows.filter(row =>
-      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceFiat == null)).length;
-    const provisional = r.rows.filter(row => row.provisionalPrice && (row.amountZec || row.feeZec)).length;
-    return h('div', { class: 'tiles' },
-      tile('income', x.incomeZec, x.incomeUsd, x.incomeFiat, 'in', x.incomeZec ? '+' : ''),
-      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseFiat, 'out', x.expenseZec ? '−' : ''),
-      tile('fees', x.feesZec, x.feesUsd, x.feesFiat, 'fee', x.feesZec ? '−' : ''),
-      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeFiat - x.expenseFiat - x.feesFiat), 'net'),
-      missing ? h('p', { class: 'hint span' }, t(r.currency === 'USD' ? 'totals.missingUsd' : 'totals.missing', { n: plural('tx', missing), cur: r.currency })) : null,
-      provisional ? h('p', { class: 'hint span' }, t('price.provisionalNote', { n: plural('tx', provisional) })) : null,
-      x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
-    );
+  // ---------- summary above the table: the same signed figures as the tfoot ----------
+  type Term = Group | 'bal';
+  const sumOf = (b: Book, k: Term): Sum => (k === 'bal' ? b.net : b.totals[k]);
+  const coverOf = (b: Book, k: Term) => b.cover[k === 'bal' ? 'net' : k];
+  /** Colour only a non-zero figure: a zero is ink-2 (M-28). */
+  const signCls = (k: Term, v: bigint) => (v === 0n ? 'zero' : k === 'in' ? 'inc' : k === 'out' ? 'out' : '');
+
+  /** No fiat for this total: no posting has a rate, or testnet (TAZ has no price, «—» even for 0). */
+  const fiatNa = (b: Book, k: Term, c: 'k' | 'u') => coin === 'TAZ' || fiatUnknown(coverOf(b, k)[c]);
+  /**
+   * The total is a lower bound (M-06, AD-06, ZJ2-02): an unknown fee, or compact-only rows whose
+   * outgoing amounts and fees may be missing. The same «≥» in ZEC and in fiat.
+   */
+  function lowerBound(b: Book, k: Term): Key | null {
+    const partial = b.lines.some((l) => l.partial);
+    if (k === 'fee' && b.counts.feeUnknown) return 'row.feeUnknown';
+    if ((k === 'fee' || k === 'out') && partial) return 'row.partial';
+    return null;
   }
 
-  function ledgerTable(r: PricedReport) {
-    const cols: [Key, string][] = [
-      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
-      ['col.balance', 'num'], ['col.memo', ''], ['col.txid', ''],
-    ];
-    const cur = fiatLabel(r.currency);
-    const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k, { cur }))));
-    const body = h('tbody', {});
-    // Newest first on screen; CSV keeps the ledger order (oldest first) and the running balance column.
-    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row, r.currency));
-
-    const x = r.totals;
-    const foot = h('tr', {},
-      h('th', { scope: 'row', colspan: '2' }, t('total.row')),
-      h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
-      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeFiat - x.expenseFiat) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100, r.currency)),
-      h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
-      h('td', { class: 'num mono' }, fmtZec(x.netZec)),
-      h('td', { colspan: '2' }),
-    );
-    return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': t('journal.title') },
-      h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
+  /** One total in one currency: «—» when no posting has a rate, a marker when some are missing (C-02 A). */
+  function totalFig(b: Book, k: Term, c: 'z' | 'k' | 'u'): (Node | string)[] {
+    const v = sumOf(b, k)[c];
+    const lb = lowerBound(b, k);
+    const ge = lb ? h('span', { class: 'ge', title: t(lb) }, '≥') : '';
+    if (c === 'z') return [ge, zecNode(v)];
+    const cv: Cover = coverOf(b, k)[c];
+    if (fiatNa(b, k, c)) return [dashNode(noRateText(c))];
+    // The sign of a total that rounds to 0,00 comes from the priced postings only (AS2-01).
+    const out: (Node | string)[] = [ge, fiatNode(v, cv.z)];
+    if (cv.missing) {
+      const n = k === 'bal' ? (c === 'k' ? b.missingRowsK : b.missingRowsU) : cv.missing;
+      out.push(h('sup', { class: 'miss', 'aria-hidden': 'true' }, '*'), h('span', { class: 'sr' }, ` ${t('sum.without', { n: plural('tx', n) })}`));
+    }
+    return out;
   }
 
-  function ledgerRow(row: PricedRow, currency: Currency) {
-    const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
-      ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
-        h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
+  /** «вкл. 2 неполных» / «комиссия неизвестна: 1» under a total (M-06). */
+  function termNote(b: Book, k: Term): string {
+    const notes: string[] = [];
+    const p = b.partialIn[k === 'bal' ? 'net' : k];
+    if (p && k !== 'fee') notes.push(t('sum.inclPartial', { n: fmtInt(p) }));
+    if (k === 'fee' && b.counts.feeUnknown) notes.push(t('sum.feeUnknownN', { n: fmtInt(b.counts.feeUnknown) }));
+    return notes.join(' · ');
+  }
+
+  function summary(b: Book, phone: boolean) {
+    const terms: [Term, Key][] = [['in', 'income'], ['out', 'expense'], ['fee', 'sum.fees'], ['bal', 'sum.bal']];
+    const cs: ('z' | 'k' | 'u')[] = ['z', ...fiatOrder()];
+    const fig = (k: Term, c: 'z' | 'k' | 'u') => {
+      const v = sumOf(b, k)[c];
+      const unknown = c !== 'z' && fiatNa(b, k, c);
+      return h('span', { class: `v ${c} ${k === 'bal' ? 'b ' : ''}${unknown ? 'na' : signCls(k, v)}`, 'data-sum': `${k}:${c}` },
+        ...totalFig(b, k, c), h('span', { class: 'u' }, NBSP + unit(c)));
+    };
+    const anyNote = terms.some(([k]) => termNote(b, k));
+    if (phone) {
+      const s = h('div', { class: 'sum ph', role: 'group', 'aria-label': t('sum.aria') });
+      for (const [k, label] of terms) {
+        const note = termNote(b, k);
+        s.append(h('div', { class: `term${k === 'bal' ? ' bal' : ''}` },
+          h('span', { class: 'lab' }, t(label)), fig(k, 'z'),
+          h('span', { class: 'fx' }, ...cs.slice(1).flatMap((c, i) => (i ? [h('span', { class: 'sep' }, ' · '), fig(k, c)] : [fig(k, c)]))),
+          note ? h('span', { class: 'note' }, note) : null));
+      }
+      return s;
+    }
+    const grid = (ts: [Term, Key][], cls: string) => {
+      const g = h('div', { class: cls, role: 'group', 'aria-label': t('sum.aria') });
+      // CSSOM, not a style attribute: the CSP has no 'unsafe-inline' for styles.
+      g.style.gridTemplateColumns = ts.map(([k]) => (k === 'bal' ? 'auto auto auto' : 'auto auto')).join(' ');
+      cs.forEach((c, ci) => ts.forEach(([k, label]) => {
+        if (k === 'bal') g.append(h('span', { class: 'eqs', 'aria-hidden': 'true' }, ci ? '' : '='));
+        g.append(h('span', { class: `lab${k === 'bal' ? ' b' : ''}` }, ci ? '' : t(label)), fig(k, c));
+      }));
+      if (anyNote) {
+        for (const [k] of ts) {
+          if (k === 'bal') g.append(h('span', {}));
+          g.append(h('span', {}), h('span', { class: 'note' }, termNote(b, k)));
+        }
+      }
+      return g;
+    };
+    if (!isNarrow()) return grid(terms, 'sum dk');
+    // 761–1279 px: Доход / Расход / Комиссии on line 1, then «= Итог» (M-01).
+    const s = h('div', { class: 'sum dk split' });
+    s.append(grid(terms.slice(0, 3), 'sum-g'), grid(terms.slice(3), 'sum-g bal'));
+    s.firstElementChild!.removeAttribute('aria-label');
+    s.lastElementChild!.removeAttribute('aria-label');
+    s.setAttribute('role', 'group');
+    s.setAttribute('aria-label', t('sum.aria'));
+    for (const g of s.children) g.removeAttribute('role');
+    return s;
+  }
+
+  // ---------- the ledger table ----------
+  type Col = 'date' | 'type' | 'memo' | 'pool' | 'z' | 'k' | 'u' | 'bal' | 'txid';
+  function columns(phone: boolean): Col[] {
+    const f = fiatOrder();
+    // desk reads like a journal (description before amounts); phone puts Date+type, ZEC and the chosen currency first.
+    // «Остаток» is the running wallet balance, the column fixtures/expected.md is keyed by (M-09).
+    return phone ? ['date', 'z', ...f, 'memo', 'pool', 'bal', 'txid'] : ['date', 'type', 'memo', 'pool', 'z', ...f, 'bal', 'txid'];
+  }
+  const HEAD: Record<Col, Key> = {
+    date: 'col.date', type: 'col.type', memo: 'col.memoShort', pool: 'col.pool',
+    z: 'col.zec', k: 'col.kzt', u: 'col.usdShort', bal: 'col.balanceShort', txid: 'col.txid',
+  };
+  const headText = (c: Col) => (c === 'z' ? coin : c === 'bal' ? t('col.balanceShort', { unit: coin })
+    : c === 'k' ? t('col.kzt', { cur: `${cur()}, ${currencySymbol(cur())}` }) : t(HEAD[c]));
+
+  function ledgerTable(b: Book, phone: boolean, sample: boolean, byId: Map<string, RawTx>) {
+    const cols = columns(phone);
+    const anyPartial = b.lines.some((l) => l.partial);
+    const table = h('table', { class: `led ${phone ? 'phone' : 'desk'}${anyPartial ? ' has-part' : ''}` },
+      h('caption', { class: 'sr' }, t('journal.title')),
+      h('colgroup', {}, ...cols.map((c) => h('col', { class: `c-${c}` }))),
+      h('thead', {}, h('tr', {}, ...cols.map((c) =>
+        h('th', { scope: 'col', class: `h-${c}${['z', 'k', 'u', 'bal'].includes(c) ? ' r' : ''}` }, headText(c))))),
     );
-    select.addEventListener('change', () => {
-      if (!data) return;
-      data.overrides[row.txid] = select.value as Category;
-      paintReport(row.txid);
+    // Oldest first, like buildReport, the CSV and fixtures/expected.md; the totals close the column (C-04 A).
+    const rowsOf = (l: BookLine): HTMLElement[] => {
+      const out: HTMLElement[] = [txRow(l, cols, phone, byId)];
+      const hasCalc = sample && l.row.txid === HERO.txid && l.row.category === 'expense';
+      if (l.fee || l.feeUnknown) out.push(feeRow(l, cols, phone));
+      // Phone: the «Как посчитано» button comes after the fee, never between an expense and its fee (M-42).
+      if (hasCalc && phone) out.push(h('tr', { class: 'discrow' }, h('td', { colspan: String(cols.length) }, h('div', { class: 'pin' }, discBtn()))));
+      if (hasCalc) out.push(calcRow(l, cols, phone));
+      return out;
+    };
+    const tb = h('tbody', {});
+    const total = b.lines.length;
+    const upto = Math.min(shown, total);
+    for (const l of b.lines.slice(0, upto)) tb.append(...rowsOf(l));
+    table.append(tb);
+    if (upto < total) {
+      const moreRow = h('tr', { class: 'more' });
+      const btn = h('button', { type: 'button', class: 'btn' });
+      const label = () => {
+        const left = total - shown;
+        btn.textContent = t('more.button', { n: fmtInt(Math.min(PAGE, left)) });
+        moreRow.querySelector('.more-left')!.textContent = t('more.left', { n: fmtInt(left) });
+      };
+      moreRow.append(h('td', { colspan: String(cols.length) }, btn, ' ', h('span', { class: 'more-left hint' })));
+      tb.append(moreRow);
+      label();
+      btn.addEventListener('click', () => {
+        const start = shown;
+        shown = Math.min(shown + PAGE, total);
+        const frag = document.createDocumentFragment();
+        let first: HTMLElement | null = null;
+        for (const l of b.lines.slice(start, shown)) {
+          const rs = rowsOf(l);
+          first ??= rs[0];
+          frag.append(...rs);
+        }
+        moreRow.before(frag);
+        announce(t('more.shown', { a: fmtInt(start + 1), b: fmtInt(shown), n: fmtInt(total) }));
+        if (shown >= total) {
+          moreRow.remove();
+          table.querySelector('tr.allnote')?.remove();
+        } else label();
+        if (first) {
+          first.tabIndex = -1;
+          first.focus({ preventScroll: false });
+        }
+      });
+    }
+    table.append(tfoot(b, cols, phone, upto < total));
+    return table;
+  }
+
+  function cellsRow(cols: Col[], cells: Partial<Record<Col, HTMLTableCellElement | null>>, cls: string) {
+    const tr = h('tr', { class: cls });
+    for (const c of cols) {
+      const v = cells[c];
+      if (v === null) continue; // spanned
+      tr.append(v ?? h('td', { class: `c-${c}` }));
+    }
+    return tr;
+  }
+
+  const numTd = (c: 'z' | 'k' | 'u', m: Money, grp: string | null, cls: string) => {
+    const v = c === 'z' ? m.z : c === 'k' ? m.k : m.u;
+    if (v == null) return h('td', { class: `r z c-${c} na` }, dashNode(noRateText(c as 'k' | 'u')));
+    return h('td', { class: `r z c-${c} ${v === 0n ? 'zero' : cls}`, 'data-col': c, 'data-grp': grp ?? undefined },
+      c === 'z' ? zecNode(v) : fiatNode(v, m.z));
+  };
+
+  /**
+   * M-31: an internal transfer has no type to choose (a plain tag), a sent payment can only be
+   * an expense or internal. Received payments can be anything (e.g. a refund booked as internal).
+   */
+  function typeControl(row: PricedRow, raw: RawTx | undefined, dateText: string) {
+    const kind = raw?.kind ?? 'received';
+    if (kind === 'internal') {
+      return h('span', { class: `tag cat-${row.category} hlz` }, t(CATEGORY_KEY[row.category]));
+    }
+    // FD2-01: money that came in is never an expense (that would book a negative expense),
+    // money that went out is never income.
+    const allowed: Category[] = kind === 'sent' ? ['expense', 'transfer'] : ['income', 'transfer'];
+    const amount = raw ? zecText(BigInt(raw.amountZat), lang(), 'none') : '';
+    const select = h('select', {
+      'aria-label': t('row.typeAriaFull', { date: dateText, amount, unit: coin }), 'data-txid': row.txid,
+      'aria-describedby': 'type-keys',
+      class: `tag cat-${row.category}${row.category === 'transfer' ? ' hlz' : ''}`,
+    }, ...allowed.map((c) => h('option', { value: c, selected: c === row.category }, t(CATEGORY_KEY[c]))));
+    const commit = () => {
+      if (!data || select.value === row.category) return;
+      const v = select.value as Category;
+      if (raw && v === defaultCategory(raw)) delete data.overrides[row.txid];
+      else data.overrides[row.txid] = v;
+      ovVersion++;
+      repaintKeepFocus(row.txid);
+    };
+    // UX2-01: arrow keys on a closed select only preview a type; Enter applies it, Escape or leaving the
+    // field puts it back. A choice from the opened list (mouse, touch, Alt+↓, Space) applies at once.
+    let viaKeys = false;
+    select.addEventListener('pointerdown', () => { viaKeys = false; });
+    select.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        if (select.value !== row.category) { e.preventDefault(); viaKeys = false; commit(); }
+      } else if (e.key === 'Escape') {
+        if (select.value !== row.category) { e.preventDefault(); select.value = row.category; }
+        viaKeys = false;
+      } else if (e.key === ' ' || e.altKey || e.key === 'Tab') viaKeys = false;
+      else if (e.key.length === 1 || /^(Arrow|Home|End|Page)/.test(e.key)) viaKeys = true;
     });
+    select.addEventListener('change', () => { if (!viaKeys) commit(); });
+    select.addEventListener('blur', () => { viaKeys = false; if (select.value !== row.category) select.value = row.category; });
+    return select;
+  }
 
-    const poolName = POOL_NAME[row.pool];
-    const short = row.txid.length > 12 ? `${row.txid.slice(0, 4)}…${row.txid.slice(-4)}` : row.txid;
+  /** After a type change: repaint, then put the focus back on the same row's control (M-14 d). */
+  function repaintKeepFocus(txid: string) {
+    paintReport();
+    requestAnimationFrame(() => {
+      const el = bodyEl?.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(txid)}"]`)
+        ?? bodyEl?.querySelector<HTMLElement>(`[data-row="${CSS.escape(txid)}"]`);
+      el?.focus({ preventScroll: true });
+    });
+  }
+
+  function txRow(l: BookLine, cols: Col[], phone: boolean, byId: Map<string, RawTx>) {
+    const r = l.row;
+    const L = lang();
+    const raw = byId.get(r.txid);
+    const internal = l.grp === null;
+    const dateText = r.date ? dayText(r.date, L) : t('row.noDate');
+    const changed = !!data?.overrides[r.txid];
+    const revert = changed ? h('button', {
+      type: 'button', class: 'link inline small', 'data-row': r.txid, onclick: () => {
+        if (!data) return;
+        delete data.overrides[r.txid];
+        ovVersion++;
+        repaintKeepFocus(r.txid);
+      },
+    }, t('ovr.revert')) : null;
+    const typeBox = h('span', { class: 'type' }, typeControl(r, raw, dateText),
+      // M-19: a re-categorisation leaves a visible trace on its row.
+      changed ? h('span', { class: 'small ovr' }, t('ovr.mark'), ' · ', revert) : null,
+      l.partial ? h('span', { class: 'small part-note' }, t('row.partial')) : null,
+      r.provisionalPrice ? h('span', { class: 'small muted' }, t('price.provisional')) : null);
+    // The block height under the date: expected.md is keyed by it (M-09).
+    const heightNode = r.height != null ? h('span', { class: 'blk small mono hgt' }, `#${fmtInt(r.height)}`) : null;
+    const cells: Partial<Record<Col, HTMLTableCellElement | null>> = {};
+    if (phone) cells.date = h('th', { scope: 'row', class: 'c-date' }, h('span', { class: 'num d' }, dateText), heightNode, typeBox);
+    else {
+      cells.date = h('th', { scope: 'row', class: 'c-date num' }, h('span', { class: 'nw' }, dateText), heightNode);
+      cells.type = h('td', { class: 'c-type' }, typeBox);
+    }
+    const memo = h('td', { class: `c-memo memo${internal ? ' muted' : ''}` });
+    if (l.partial && !r.memo) memo.append(h('span', { class: 'blk unk' }, t('row.memoUnknown')));
+    else {
+      // A pool migration has no memo but a clear reason (M-50).
+      if (internal && !r.memo && r.pool === 'mixed') memo.append(h('span', { class: 'muted' }, t('row.poolMigration')));
+      else memo.append(memoNode(r.memo));
+      if (l.partial) memo.append(h('span', { class: 'blk unk small' }, t('row.memoUnknown')));
+    }
+    if (internal && !phone) memo.append(h('span', { class: 'blk small muted' }, t('row.intNote')));
+    const sample = data?.source === 'sample';
+    if (!phone && sample && r.txid === HERO.txid && r.category === 'expense') memo.append(' ', discBtn());
+    cells.memo = memo;
+    cells.pool = h('td', { class: 'c-pool' }, h('span', { class: 'pool nw' }, poolName(r.pool)));
+    cells.txid = h('td', { class: 'c-txid' }, txidNode(r.txid));
+    cells.bal = h('td', { class: 'r z c-bal muted-n' }, zecNode(zatOf(r.balanceZec), 'neg'));
+    const cls = internal ? 'muted-n' : l.grp === 'in' ? 'inc' : 'out';
+    if (internal) {
+      // «0 · перемещено 0,5»: the same meaning as the CSV (amount 0) and expected.md (ZJ-12).
+      cells.z = h('td', { class: 'r z c-z muted-n' }, zecNode(0n, 'none'),
+        l.v.z !== 0n ? h('span', { class: 'blk small moved' }, t('row.moved', { z: zecText(l.v.z, L, 'none') })) : null);
+      cells.k = h('td', { class: 'r c-k muted na' }, dashNode(t('row.excluded')));
+      cells.u = h('td', { class: 'r c-u muted na' }, dashNode(t('row.excluded')));
+    } else {
+      for (const c of ['z', 'k', 'u'] as const) cells[c] = numTd(c, l.v, l.v.z !== 0n ? l.grp : null, cls);
+    }
+    return cellsRow(cols, cells, `tx${internal ? ' int' : ''}${l.partial ? ' part' : ''}`);
+  }
+
+  function feeRow(l: BookLine, cols: Col[], phone: boolean) {
+    const labelCol: Col = phone ? 'date' : 'memo';
+    const cells: Partial<Record<Col, HTMLTableCellElement | null>> = {};
+    // The fee line carries its parent's date for screen readers (M-41).
+    const ctx = h('span', { class: 'sr' }, `${l.row.date ? dayText(l.row.date, lang()) : t('row.noDate')}: `);
+    if (l.fee) {
+      cells[labelCol] = h('td', { class: `c-${labelCol} lbl` }, ctx, t(phone ? 'row.feeShort' : 'row.fee'));
+      for (const c of ['z', 'k', 'u'] as const) cells[c] = numTd(c, l.fee, 'fee', '');
+    } else {
+      cells[labelCol] = h('td', { class: `c-${labelCol} lbl warn-text` }, ctx, phone ? `${t('row.feeShort')}: ?` : t('row.feeUnknownLong'));
+      for (const c of ['z', 'k', 'u'] as const) cells[c] = h('td', { class: `r z c-${c} muted na` }, dashNode(t('row.feeUnknown')));
+    }
+    return cellsRow(cols, cells, `fee${l.partial ? ' part-fee' : ''}`);
+  }
+
+  function discBtn() {
+    const b = h('button', {
+      type: 'button', class: 'disc', 'aria-expanded': String(calcOpen), 'aria-controls': 'calc-hero',
+    }, t('calc.toggle'));
+    b.addEventListener('click', () => {
+      calcOpen = !calcOpen;
+      b.setAttribute('aria-expanded', String(calcOpen));
+      const row = document.getElementById('calc-hero');
+      if (row) row.hidden = !calcOpen;
+    });
+    return b;
+  }
+
+  function calcRow(l: BookLine, cols: Col[], phone: boolean) {
+    const L = lang();
+    const r = l.row;
+    const tr = h('tr', { class: 'calc', id: 'calc-hero', hidden: !calcOpen });
+    // desk: spans Memo → ZEC, so its figures end on the ZEC column edge; phone: full width, pinned left
+    const lead = phone ? 0 : cols.indexOf('memo');
+    const span = phone ? cols.length : cols.indexOf('z') - lead + 1;
+    for (let i = 0; i < lead; i++) tr.append(h('td', {}));
+    const line = (label: Key, z: bigint, cls = '', mark = false) => h('div', { class: `cl ${cls}` },
+      h('span', {}, mark ? h('span', { class: 'mk' }, t(label)) : t(label)),
+      h('span', { class: 'n' }, mark ? h('span', { class: 'mk' }, zecNode(z)) : zecNode(z)));
+    const rate = t('calc.rate', { date: dayText(r.date, L), rate: rateText(r, L) }).replace(/ ZEC/g, `${NBSP}ZEC`);
+    tr.append(h('td', { colspan: String(span) }, h('div', { class: 'calc-in' },
+      // Two true sums, as in the hero (M-07).
+      line('hero.spent', -HERO.spent),
+      line('hero.change', HERO_CHANGE, 'chg', true),
+      line('hero.out', -HERO_OUT, 's'),
+      h('div', { class: 'cl book' }, h('span', {}, t('hero.book')), h('span', {})),
+      line('hero.exp', -HERO.expense, 'out'),
+      line('hero.fee', -HERO.fee),
+      line('hero.bookSum', -HERO_OUT, 'res'),
+      h('p', { class: 'say' }, t('calc.say', { out: zecText(-HERO_OUT, L), exp: zecText(-HERO.expense, L), fee: zecText(-HERO.fee, L) })),
+      h('p', { class: 'say muted' }, rate, ' ', txidNode(r.txid)),
+    )));
+    for (let i = lead + span; i < cols.length; i++) tr.append(h('td', {}));
+    return tr;
+  }
+
+  function tfoot(b: Book, cols: Col[], phone: boolean, truncated: boolean) {
+    const tf = h('tfoot', { id: 'totals', tabindex: '-1' });
+    if (truncated) {
+      // The totals are over the whole book, not only the rows painted so far (C-03).
+      tf.append(h('tr', { class: 'allnote' }, h('th', { scope: 'colgroup', colspan: String(cols.length), class: 'lab' },
+        t('foot.allRows', { n: fmtInt(b.lines.length) }))));
+    }
+    const lines: [Term, Key, string][] = [
+      ['in', 'income', t('foot.inNote')], ['out', 'expense', t('foot.outNote')], ['fee', 'sum.fees', t('foot.feeNote')],
+      ['bal', 'foot.bal', t('foot.balNote')],
+    ];
+    lines.forEach(([k, label, note], i) => {
+      const v = sumOf(b, k);
+      const cells: Partial<Record<Col, HTMLTableCellElement | null>> = {
+        date: h('th', { scope: 'row', class: 'c-date lab', colspan: phone ? undefined : '2' }, t(label)),
+        memo: h('td', { class: 'c-memo ex' }, note),
+      };
+      if (!phone) cells.type = null;
+      for (const c of ['z', 'k', 'u'] as const) {
+        const unknown = c !== 'z' && fiatNa(b, k, c);
+        cells[c] = h('td', { class: `r z tot ${unknown ? 'na' : signCls(k, v[c])}`, 'data-tot': `${k}:${c}` }, ...totalFig(b, k, c));
+      }
+      tf.append(cellsRow(cols, cells, k === 'bal' ? 'bal' : i === 0 ? 'first' : ''));
+    });
+    // The caveats get their own row under the double rule (M-06).
+    const caveats = [termNote(b, 'bal'), termNote(b, 'fee')].filter(Boolean);
+    if (caveats.length) {
+      tf.append(h('tr', { class: 'caveat' }, h('td', { colspan: String(cols.length), class: 'ex' }, caveats.join(' · '))));
+    }
+    return tf;
+  }
+
+  function pendingBlock(lines: BookLine[], phone: boolean, byId: Map<string, RawTx>) {
+    const cols = columns(phone);
+    const L = lang();
+    const tb = h('tbody', {});
+    // PF2-03: real wallets have a few pending transactions; a file with hundreds shows the first page.
+    const cap = Math.min(lines.length, PAGE);
+    for (const l of lines.slice(0, cap)) {
+      const r = l.row;
+      const raw = byId.get(r.txid);
+      // «ожидает» is said by the heading and, without a date, by the date cell: not again here (AD2-02).
+      const tag = h('span', { class: 'type' }, h('span', { class: 'tag muted' }, t(CATEGORY_KEY[r.category])));
+      // No date yet: say so instead of a bare dash (M-18).
+      const dateText = r.date ? dayText(r.date, L) : t('row.awaiting');
+      const cells: Partial<Record<Col, HTMLTableCellElement | null>> = {
+        date: phone ? h('th', { scope: 'row', class: 'c-date' }, h('span', { class: 'num d' }, dateText), tag)
+          : h('th', { scope: 'row', class: 'c-date num' }, dateText),
+        type: h('td', { class: 'c-type' }, tag),
+        memo: h('td', { class: 'c-memo memo muted' }, memoNode(r.memo)),
+        pool: h('td', { class: 'c-pool' }, h('span', { class: 'pool' }, poolName(r.pool))),
+        z: h('td', { class: 'r z c-z muted-n' }, zecNode(raw && raw.kind === 'internal' ? 0n : l.v.z, l.grp ? 'always' : 'none')),
+        k: h('td', { class: 'r c-k muted na' }, dashNode(t('row.excluded'))),
+        u: h('td', { class: 'r c-u muted na' }, dashNode(t('row.excluded'))),
+        txid: h('td', { class: 'c-txid' }, txidNode(r.txid)),
+      };
+      tb.append(cellsRow(cols, cells, 'tx'));
+      if (l.fee) {
+        // A pending payment's fee, muted and outside the totals like the payment (M-28).
+        const fc: Partial<Record<Col, HTMLTableCellElement | null>> = {
+          [phone ? 'date' : 'memo']: h('td', { class: `c-${phone ? 'date' : 'memo'} lbl muted` },
+            h('span', { class: 'sr' }, `${dateText}: `), t(phone ? 'row.feeShort' : 'row.fee')),
+          z: h('td', { class: 'r z c-z muted-n' }, zecNode(l.fee.z)),
+        };
+        tb.append(cellsRow(cols, fc, 'fee'));
+      }
+    }
+    return h('section', { class: 'wrap after', 'aria-labelledby': 'h-pend' },
+      h('h2', { class: 'k', id: 'h-pend' }, t('pend.title')),
+      // Said once under the heading, not on every row (M-28).
+      h('p', { class: 'hint pend-note' }, t('pend.note')),
+      cap < lines.length ? h('p', { class: 'hint' }, t('pend.more', { n: fmtInt(cap), total: fmtInt(lines.length) })) : null,
+      h('div', { class: 'scroll-wrap' }, h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': `${t('pend.title')}, ${t('table.word')}` },
+        h('table', { class: `led pendt ${phone ? 'phone' : 'desk'}` },
+          h('colgroup', {}, ...cols.map((c) => h('col', { class: `c-${c}` }))),
+          h('thead', { class: 'sr' }, h('tr', {}, ...cols.map((c) => h('th', { scope: 'col' }, headText(c))))),
+          tb))));
+  }
+
+  function shortTxid(txid: string) {
+    return txid.length > 12 ? `${txid.slice(0, 4)}…${txid.slice(-4)}` : txid;
+  }
+
+  function txidNode(txid: string) {
+    const short = shortTxid(txid);
     const copy = h('button', {
-      type: 'button', class: 'icon-btn', 'aria-label': `${t('row.copy')} ${short}`, title: t('row.copy'),
+      type: 'button', class: 'copy', 'aria-label': `${t('row.copy')} ${short}`, title: t('row.copy'),
       onclick: () => {
-        void navigator.clipboard?.writeText(row.txid).then(() => say(t('row.copied')), () => { /* clipboard blocked */ });
+        // A11-2-02: a blocked or missing clipboard is said, never silent.
+        const fail = () => say(t('row.copyFail'));
+        if (!navigator.clipboard) { fail(); return; }
+        navigator.clipboard.writeText(txid).then(() => say(t('row.copied')), fail);
       },
     }, icon('copy'));
-
-    const partial = !row.complete || row.missingFee;
-    return h('tr', { class: `cat-${row.category} st-${row.status}${partial ? ' incomplete' : ''}` },
-      h('td', { class: 'nowrap' },
-        row.date ? fmtDate(row.date) : null,
-        row.status === 'pending' ? h('span', { class: 'badge' }, t('row.pending')) : null,
-        !row.date && row.status === 'confirmed' ? h('span', { class: 'badge warn' }, t('row.undated')) : null,
-        !row.complete ? h('div', {}, h('span', { class: 'badge warn' }, t('row.partial'))) : null),
-      h('td', {}, h('div', { class: 'type-cell' }, select,
-        h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
-      h('td', { class: 'num mono amount' }, row.category === 'transfer' && row.amountZec === 0
-        ? h('span', { class: 'muted', title: t('row.internalHint') }, t('row.internalAmount')) : fmtZec(row.amountZec, true)),
-      h('td', { class: 'num' }, fiatCell(row.amountFiat, row.amountUsd, currency),
-        row.provisionalPrice ? h('div', {}, h('span', { class: 'badge warn' }, t('price.provisional'))) : null,
-        row.date && row.priceFiat == null && (row.amountZec || row.feeZec)
-          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate', { cur: currency }))) : null),
-      h('td', { class: 'num mono muted' },
-        row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
-      h('td', { class: 'num mono balance' }, fmtZec(row.balanceZec)),
-      h('td', { class: 'memo' }, memoCell(row.memo)),
-      h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy),
-        row.height != null ? h('div', { class: 'height' }, t('row.height', { n: String(row.height) })) : null),
-    );
+    return h('span', { class: 'txid nw' }, h('span', { title: txid }, short), copy);
   }
 
-  function memoCell(memo: string): Node {
-    if (!memo) return h('span', { class: 'muted' }, t('row.noMemo'));
-    if (memo.length <= 60) return document.createTextNode(memo);
-    const short = `${memo.slice(0, 60)}…`;
-    const btn = h('button', { type: 'button', class: 'text memo-toggle', 'aria-expanded': 'false' }, short);
+  /** Untrusted memo: control and bidi characters shown as visible codes, cut by code points (M-39). */
+  function memoNode(rawMemo: string): Node {
+    if (!rawMemo) return h('span', { class: 'muted' }, t('row.noMemo'));
+    const memo = cleanMemo(rawMemo);
+    const { text: short, cut } = truncateMemo(memo, 60);
+    if (!cut) return h('span', { class: 'memo-t' }, memo);
+    const btn = h('button', { type: 'button', class: 'memo-toggle', 'aria-expanded': 'false' }, short);
     btn.addEventListener('click', () => {
       const open = btn.getAttribute('aria-expanded') !== 'true';
       btn.setAttribute('aria-expanded', String(open));
       btn.textContent = open ? memo : short;
     });
     return btn;
-  }
-
-  function months(r: PricedReport) {
-    // Undated rows (usually pending) get their own line, so months add up to the totals above.
-    const undated = r.rows.filter((row) => !row.date);
-    const rows: { month: string; incomeZec: number; expenseZec: number; feesZec: number; incomeFiat: number; incomeUsd: number;
-      expenseFiat: number; expenseUsd: number; missingPrices: number; missingFiatPrices: number }[] = [...r.byMonth];
-    if (undated.length) {
-      const sum = (pick: (row: PricedRow) => number) => undated.reduce((n, row) => n + pick(row), 0);
-      rows.push({
-        month: '', incomeZec: sum((x) => (x.category === 'income' ? x.amountZec : 0)),
-        expenseZec: sum((x) => (x.category === 'expense' ? -x.amountZec : 0)), feesZec: sum((x) => x.feeZec),
-        incomeFiat: 0, incomeUsd: 0, expenseFiat: 0, expenseUsd: 0, missingPrices: undated.length, missingFiatPrices: undated.length,
-      });
-    }
-    if (!rows.length) return null;
-    // "—" instead of 0,00 when the month has rows but none of them has a rate.
-    const known = (v: number, missing: number) => (missing > 0 && v === 0 ? null : v);
-    const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
-    const cur = fiatLabel(r.currency);
-    // Only the scrollable table is a named region; a second landmark with the same name confuses screen readers.
-    return h('section', { class: 'months' },
-      h('h2', { id: 'months-title' }, t('months.title')),
-      h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
-        h('table', {},
-          h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c, { cur }))))),
-          h('tbody', {}, ...rows.map((m) => h('tr', {},
-            h('th', { scope: 'row' }, m.month ? fmtMonth(m.month) : t('months.undated')),
-            h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
-            h('td', { class: 'num' }, fiatCell(known(m.incomeFiat, m.missingFiatPrices), known(m.incomeUsd, m.missingPrices), r.currency)),
-            h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
-            h('td', { class: 'num' }, fiatCell(known(m.expenseFiat, m.missingFiatPrices), known(m.expenseUsd, m.missingPrices), r.currency)),
-            h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
-          ))),
-        ),
-      ),
-    );
   }
 
   setLang(getLang());
@@ -913,148 +1869,4 @@ export function mountApp(root: HTMLElement) {
       keyInput.focus();
     }
   } catch { /* storage disabled */ }
-}
-
-/** Chosen currency on top, USD under it (unless USD was chosen). "—" when there is no price for that day. */
-function fiatCell(local: number | null, usd: number | null, currency: Currency): HTMLElement {
-  if (currency === 'USD') return h('span', {}, usd != null ? fmtUsd(usd) : '—');
-  if (local == null && usd == null) return h('span', {}, '—');
-  return h('span', { class: 'fiat-pair' },
-    h('span', {}, local != null ? fmtFiat(local, currency) : '—'),
-    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
-}
-
-/** Column header part: "EUR / USD", or just "USD". */
-function fiatLabel(currency: Currency): string {
-  return currency === 'USD' ? 'USD' : `${currency} / USD`;
-}
-
-/** "EUR · Euro" in the page language, falling back to the bare code. */
-/** "Euro" / "Евро" in the page language, falling back to the bare code. */
-function currencyTitle(code: Currency): string {
-  try {
-    const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
-    return name && name !== code ? name[0].toUpperCase() + name.slice(1) : code;
-  } catch {
-    return code;
-  }
-}
-
-/** "$", "€", "₸", "R$"… (narrow symbol, so it fits a small badge). */
-function currencySymbol(code: Currency): string {
-  try {
-    const part = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
-      .formatToParts(0).find((p) => p.type === 'currency');
-    return part?.value ?? code;
-  } catch {
-    return code;
-  }
-}
-
-/**
- * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
- * of that day from the bundled price snapshot (same origin, so it works without internet access
- * to third parties). Falls back to a round illustrative rate if the snapshot cannot be read.
- */
-async function samplePrices(): Promise<DailyPrices> {
-  const usd: PriceTable = { ...SAMPLE_PRICES };
-  let real: DailyPrices = {};
-  try {
-    const [usdKzt, fx] = await Promise.all([fetchDailyPrices(0, 0), fetchFxRates()]);
-    real = withFx(usdKzt, fx);
-  } catch { /* fallback below */ }
-  const kzt: PriceTable = {};
-  for (const [day, price] of Object.entries(usd)) {
-    const rUsd = real[day];
-    const rKzt = real[FIAT]?.KZT?.[day];
-    const usdKzt = rUsd && rKzt ? rKzt / rUsd : 500;
-    kzt[day] = Math.round(price * usdKzt * 10_000) / 10_000;
-  }
-  // Other currencies: the real USD/X rate of that day applied to the illustrative ZEC/USD.
-  return withFx(Object.assign(usd, { [FIAT]: { USD: { ...SAMPLE_PRICES }, KZT: kzt } }), real[USD_FX] ?? {});
-}
-
-/** Short animation for "Reset period": each date shrinks into a dot that lands on the button, which shows a bin. */
-const ZCASH_LAUNCH = '2016-10-28';
-
-function flyIntoBin(inputs: HTMLInputElement[], button: HTMLElement) {
-  const target = button.getBoundingClientRect();
-  const tx = target.left + target.width / 2;
-  const ty = target.top + target.height / 2;
-  for (const input of inputs) {
-    const box = input.getBoundingClientRect();
-    const ghost = h('span', { class: 'date-ghost', 'aria-hidden': 'true' }, fmtDate(input.value));
-    ghost.style.left = `${box.left + 12}px`;
-    ghost.style.top = `${box.top + box.height / 2}px`;
-    document.body.append(ghost);
-    const g = ghost.getBoundingClientRect();
-    const dx = tx - (g.left + g.width / 2);
-    const dy = ty - (g.top + g.height / 2);
-    // A soft arc: lift a little, glide over, shrink into a dot at the button.
-    ghost.animate([
-      { transform: 'translate(0, -50%) scale(1)', opacity: 0, borderRadius: '8px', offset: 0 },
-      { transform: 'translate(0, calc(-50% - 6px)) scale(1.04)', opacity: 1, offset: 0.12 },
-      { transform: `translate(${dx * 0.45}px, calc(-50% + ${dy * 0.45 - 22}px)) scale(0.72)`, opacity: 1, offset: 0.5 },
-      { transform: `translate(${dx * 0.85}px, calc(-50% + ${dy * 0.85 - 8}px)) scale(0.3)`, opacity: 0.9, borderRadius: '50%', offset: 0.82 },
-      { transform: `translate(${dx}px, calc(-50% + ${dy}px)) scale(0.08)`, opacity: 0, borderRadius: '50%', offset: 1 },
-    ], { duration: 820, easing: 'cubic-bezier(.33,0,.2,1)', fill: 'forwards' }).finished.finally(() => ghost.remove());
-  }
-  button.classList.remove('binning');
-  void button.offsetWidth; // restart the animation if clicked twice
-  button.classList.add('binning');
-  setTimeout(() => button.classList.remove('binning'), 1400);
-}
-
-/** Totals "recount" from zero after a currency change (≈0.7 s, eased). */
-function countUp(root: HTMLElement | null) {
-  if (!root || reducedMotion()) return;
-  const cells = [...root.querySelectorAll<HTMLElement>('.tile .fiat.local[data-v]')];
-  const start = performance.now();
-  const dur = 700;
-  const step = (now: number) => {
-    const k = Math.min(1, (now - start) / dur);
-    const e = 1 - Math.pow(1 - k, 3);
-    for (const el of cells) {
-      const v = Number(el.dataset.v);
-      if (!Number.isFinite(v)) continue;
-      el.textContent = fmtFiat(k === 1 ? v : v * e, el.dataset.cur ?? 'USD');
-    }
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
-/**
- * After a repaint the report keeps its old height as min-height, so the page cannot get
- * shorter under the reader (which makes the browser jump). Then the extra space is eased away.
- */
-function settleHeight(el: HTMLElement, oldHeight: number) {
-  el.style.minHeight = '';
-  const newHeight = el.offsetHeight;
-  if (newHeight >= oldHeight || reducedMotion()) return;
-  el.style.minHeight = `${oldHeight}px`;
-  const anim = el.animate([{ minHeight: `${oldHeight}px` }, { minHeight: `${newHeight}px` }],
-    { duration: 320, easing: 'cubic-bezier(.3,.7,.2,1)' });
-  anim.finished.then(() => { el.style.minHeight = ''; }, () => { el.style.minHeight = ''; });
-  el.style.minHeight = '';
-}
-
-/**
- * Scanner progress in the page language. The scanners speak English; we only trust their
- * stage and the numbers in the message, never show the raw text.
- */
-function progressText(p: ScanProgress, source: string): string {
-  if (p.message === t('progress.prices')) return p.message;
-  const nums = (p.message.match(/\d[\d,  ]*/g) ?? []).map((x) => Number(x.replace(/[^\d]/g, '')));
-  switch (p.stage) {
-    case 'init': return source === 'sample' ? t('progress.sample') : source === 'import' ? t('progress.file') : t('progress.init');
-    case 'syncing':
-      if (source === 'sample') return t('progress.sample');
-      if (nums.length >= 2) return t('progress.syncTime', { blocks: fmtInt(nums[0]), s: fmtInt(nums[1]) });
-      return nums.length ? t('progress.sync', { blocks: fmtInt(nums[0]) }) : t('progress.init');
-    case 'enhancing': return t('progress.enhance');
-    case 'reading': return source === 'import' ? t('progress.file') : source === 'sample' ? t('progress.sample') : t('progress.read');
-    case 'done': return nums.length ? t('progress.done', { n: plural('tx', nums[0]) }) : t('progress.read');
-    default: return t('progress.init');
-  }
 }

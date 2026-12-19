@@ -1,9 +1,10 @@
 import { buildTaxReport, taxSheet, type Grouping } from '../ledger/tax';
 import { toXlsx } from '../ledger/xlsx';
 import type { PricedRow } from '../ledger/report';
-import { download, downloadFx, h, reducedMotion } from './dom';
 import type { Currency } from '../types';
-import { fmtDate, fmtFiat, fmtInt, fmtMonth, getLang, plural, t } from './i18n';
+import { dayText, minorText, type SignMode } from './book';
+import { download, h } from './dom';
+import { fmtInt, fmtMonth, getLang, plural, t, type Key } from './i18n';
 
 function printStatement() {
   document.body.classList.add('print-tax');
@@ -11,102 +12,109 @@ function printStatement() {
   window.print();
 }
 
+/** The chosen currency in the same typesetting as the journal: U+2212, thin-space groups, no symbol per cell. */
+function fiatCell(v: number | null, mode: SignMode, cls: string, currency: Currency) {
+  if (v == null) {
+    return h('td', { class: 'r z na' },
+      h('span', { 'aria-hidden': 'true' }, '—'), h('span', { class: 'sr' }, t('row.noRateK', { cur: currency })));
+  }
+  const tiyn = BigInt(Math.round(v * 100));
+  return h('td', { class: `r z ${tiyn === 0n ? 'zero' : cls}` }, h('span', { class: 'n nw' }, minorText(tiyn, getLang(), mode)));
+}
+
+/**
+ * «Сводка по месяцам и годам»: one closed disclosure under the journal (C-01 A).
+ * Regrouping repaints only this block; `onGrouping` lets the caller remember the choice.
+ */
 export function taxStatement(
-  rows: PricedRow[], currency: Currency, grouping: Grouping, sample: boolean, changeGrouping: (value: Grouping) => void,
-) {
-  const report = buildTaxReport(rows, grouping);
-  const { periods } = report;
-  const section = h('section', { class: 'tax' });
-  const title = h('h2', { id: 'tax-title' }, t('tax.title', { cur: currency }));
-  if (!periods.length) {
-    section.append(title, h('p', { class: 'hint' }, t('tax.none')));
-    return section;
-  }
+  rows: PricedRow[], currency: Currency, symbol: string, grouping: Grouping, sample: boolean,
+  onGrouping: (value: Grouping) => void, open = false,
+): HTMLDetailsElement {
+  const details = h('details', { class: 'wrap after tax', open });
+  const summaryEl = h('summary', { class: 'k' }, h('h2', { id: 'tax-title', class: 'k-in' }, t('tax.title', { cur: currency })));
+  const body = h('div', { class: 'tax-body' });
+  details.append(summaryEl, body);
 
-  const first = periods[0].firstDate;
-  const last = periods[periods.length - 1].lastDate;
-  const dates = first === last ? fmtDate(first) : `${fmtDate(first)} – ${fmtDate(last)}`;
-  const range = t('tax.range', { dates });
-  // Segmented switch: a plate slides to the chosen option, then the table regroups.
-  const plate = h('span', { class: 'seg-plate', 'aria-hidden': 'true' });
-  const place = (btn: HTMLElement) => {
-    plate.style.width = `${btn.offsetWidth}px`;
-    plate.style.transform = `translateX(${btn.offsetLeft}px)`;
-  };
-  const toggle = (value: Grouping) => {
-    const btn = h('button', { type: 'button', 'aria-pressed': String(grouping === value) },
-      t(value === 'month' ? 'tax.month' : 'tax.year'));
-    btn.addEventListener('click', () => {
-      if (grouping === value) return;
-      if (reducedMotion()) { changeGrouping(value); return; }
-      switcher.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      switcher.classList.add('moving');
-      place(btn);
-      setTimeout(() => changeGrouping(value), 260);
-    });
-    return btn;
-  };
-  const switcher = h('div', { class: 'tax-switch', role: 'group', 'aria-label': t('tax.period') },
-    plate, toggle('month'), toggle('year'));
-  // Position the plate once the switch is in the page.
-  requestAnimationFrame(() => {
-    const on = switcher.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (on) place(on);
-    switcher.classList.add('ready');
-  });
-  new ResizeObserver(() => {
-    const on = switcher.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (on) place(on);
-  }).observe(switcher);
+  const paint = (g: Grouping, focus = false) => {
+    const report = buildTaxReport(rows, g);
+    const { periods } = report;
+    if (!periods.length) {
+      body.replaceChildren(h('p', { class: 'hint' }, t('tax.none')));
+      return;
+    }
+    const L = getLang();
+    const first = periods[0].firstDate;
+    const last = periods[periods.length - 1].lastDate;
+    const dates = first === last ? dayText(first, L) : `${dayText(first, L)} – ${dayText(last, L)}`;
+    const toggle = (value: Grouping) => h('button', {
+      type: 'button', 'aria-pressed': String(g === value),
+      onclick: () => { if (g !== value) { onGrouping(value); paint(value, true); } },
+    }, t(value === 'month' ? 'tax.month' : 'tax.year'));
 
-  const columns = ['tax.period', 'tax.count', 'income', 'expenses', 'fees', 'tax.net'] as const;
-  const head = h('tr', {}, ...columns.map((key, index) =>
-    h('th', { scope: 'col', class: index ? 'num' : '' }, t(key))));
-  const body = h('tbody', {});
-  for (const p of periods) {
-    const label = grouping === 'month' ? fmtMonth(p.period) : p.period;
-    body.append(h('tr', {},
-      h('th', { scope: 'row' }, label,
-        p.provisionalRates ? h('span', { class: 'badge warn' }, t('price.provisional')) : null,
-        p.net == null ? h('span', { class: 'badge warn' }, t('row.partial')) : null),
-      h('td', { class: 'num' }, fmtInt(p.count)),
-      ...[p.income, p.expenses, p.fees, p.net].map(n => h('td', { class: 'num' }, fmtFiat(n, currency))),
-    ));
-  }
-  const missing = periods.reduce((n, p) => n + p.missingRates, 0);
-  const fallback = periods.reduce((n, p) => n + p.referenceRates, 0);
-  const provisional = periods.reduce((n, p) => n + p.provisionalRates, 0);
-  const excluded = report.pending + report.undated;
-  const exportCsv = () => {
-    const filename = `zcash-${currency.toLowerCase()}-${sample ? 'SAMPLE-' : ''}${grouping}-${first}-${last}.xlsx`;
-    download(filename, toXlsx(taxSheet(report, getLang(), sample, currency)),
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const unit = symbol;
+    const columns: [Key, boolean][] = [
+      ['tax.period', false], ['tax.count', false], ['income', true], ['expense', true], ['fees', true], ['tax.net', true],
+    ];
+    const head = h('tr', {}, ...columns.map(([key, money], index) =>
+      h('th', { scope: 'col', class: index ? 'r' : '' }, money ? `${t(key)}, ${unit}` : t(key))));
+    const tbody = h('tbody', {});
+    // AS2-03: the count is of transactions in the totals, as in the counts line above the journal
+    // (internal transfers are listed there separately).
+    const counted = new Map<string, number>();
+    for (const r of rows) {
+      if (r.status !== 'confirmed' || !r.date || r.category === 'transfer') continue;
+      const key = r.date.slice(0, g === 'year' ? 4 : 7);
+      counted.set(key, (counted.get(key) ?? 0) + 1);
+    }
+    for (const p of periods) {
+      const label = g === 'month' ? fmtMonth(p.period) : p.period;
+      tbody.append(h('tr', {},
+        h('th', { scope: 'row', class: 'c-date' }, label,
+          p.provisionalRates ? h('span', { class: 'small muted blk' }, t('price.provisional')) : null,
+          p.net == null ? h('span', { class: 'small part-note blk' }, t('row.partial')) : null),
+        h('td', { class: 'r num' }, fmtInt(counted.get(p.period) ?? 0)),
+        fiatCell(p.income, 'always', 'inc', currency),
+        fiatCell(p.expenses == null ? null : -p.expenses, 'always', 'out', currency),
+        // AS2-02: the journal's colour rule: fees and the net in ink, like the journal's totals.
+        fiatCell(p.fees == null ? null : -p.fees, 'always', '', currency),
+        fiatCell(p.net, 'always', '', currency),
+      ));
+    }
+    const missing = periods.reduce((n, p) => n + p.missingRates, 0);
+    const fallback = periods.reduce((n, p) => n + p.referenceRates, 0);
+    const provisional = periods.reduce((n, p) => n + p.provisionalRates, 0);
+    const excluded = report.pending + report.undated;
+    const exportXlsx = () => {
+      const filename = `zcash-${currency.toLowerCase()}-${sample ? 'SAMPLE-' : ''}${g}-${first}-${last}.xlsx`;
+      download(filename, toXlsx(taxSheet(report, getLang(), sample, currency)),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    };
+    const parts: HTMLElement[] = [
+      h('div', { class: 'tax-heading' },
+        h('p', { class: 'hint' }, t('tax.range', { dates })),
+        h('div', { class: 'tax-switch', role: 'group', 'aria-label': t('tax.period') }, toggle('month'), toggle('year'))),
+      h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': `${t('tax.title')}, ${t('table.word')}` },
+        h('table', { class: 'led desk taxt' }, h('thead', {}, head), tbody)),
+    ];
+    if (periods.some((p) => p.net == null)) {
+      const reasons = [t('tax.draft')];
+      if (missing) reasons.push(t('tax.missing', { n: plural('row', missing), cur: currency }));
+      if (periods.some((p) => p.unknownFees)) reasons.push(t('tax.feeUnknown'));
+      parts.push(h('p', { class: 'warn-line', role: 'status' }, reasons.join(' ')));
+    }
+    const notes = [sample ? t('tax.sample')
+      : currency === 'KZT' ? t('tax.rates') : currency === 'USD' ? t('tax.ratesUsd') : t('tax.ratesFx', { cur: currency })];
+    if (provisional) notes.push(t('price.provisionalNote', { n: plural('tx', provisional) }));
+    if (fallback) notes.push(t('tax.fallback', { n: plural('tx', fallback) }));
+    if (excluded) notes.push(t('tax.excluded', { n: plural('tx', excluded) }));
+    parts.push(h('div', { class: 'tax-footer' },
+      h('p', { class: 'hint' }, notes.join(' ')),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'link', onclick: exportXlsx }, t('tax.csv')),
+        h('button', { type: 'button', class: 'link', onclick: printStatement }, t('tax.pdf')))));
+    body.replaceChildren(...parts);
+    if (focus) body.querySelector<HTMLButtonElement>('.tax-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
   };
-  section.append(
-    h('div', { class: 'tax-heading' },
-      h('div', {}, title, h('p', { class: 'hint' }, range)),
-      switcher,
-    ),
-    h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'tax-title' },
-      h('table', {}, h('thead', {}, head), body)),
-  );
-  if (periods.some(p => p.net == null)) {
-    const reasons = [t('tax.draft')];
-    if (missing) reasons.push(t('tax.missing', { n: plural('row', missing), cur: currency }));
-    if (periods.some(p => p.unknownFees)) reasons.push(t('row.feeUnknown'));
-    section.append(h('p', { class: 'notice', role: 'status' }, reasons.join(' ')));
-  }
-  const notes = [sample ? t('tax.sample')
-    : currency === 'KZT' ? t('tax.rates') : currency === 'USD' ? t('tax.ratesUsd') : t('tax.ratesFx', { cur: currency })];
-  if (provisional) notes.push(t('price.provisionalNote', { n: plural('tx', provisional) }));
-  if (fallback) notes.push(t('tax.fallback', { n: plural('tx', fallback) }));
-  if (excluded) notes.push(t('tax.excluded', { n: plural('tx', excluded) }));
-  section.append(h('div', { class: 'tax-footer' },
-    h('p', { class: 'hint' }, notes.join(' ')),
-    h('div', { class: 'actions' },
-      downloadFx(h('button', { type: 'button', class: 'secondary', onclick: exportCsv }, t('tax.csv'))),
-      h('button', { type: 'button', class: 'secondary', onclick: printStatement }, t('tax.pdf')),
-    ),
-  ));
-  return section;
+  paint(grouping);
+  return details;
 }
