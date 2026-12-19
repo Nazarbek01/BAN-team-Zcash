@@ -109,10 +109,10 @@ index 9775e10..7fa0d5a 100644
                  confirmations,
                  status,
 diff --git a/crates/webzjs-wallet/src/bindgen/wallet.rs b/crates/webzjs-wallet/src/bindgen/wallet.rs
-index 599dd8a..c800b4b 100644
+index 599dd8a..be2f0e7 100644
 --- a/crates/webzjs-wallet/src/bindgen/wallet.rs
 +++ b/crates/webzjs-wallet/src/bindgen/wallet.rs
-@@ -18,12 +18,14 @@ use zcash_address::ZcashAddress;
+@@ -18,12 +18,15 @@ use zcash_address::ZcashAddress;
  use zcash_client_backend::data_api::{AccountPurpose, InputSource, WalletRead, Zip32Derivation};
  use zcash_client_backend::proto::service::{
      compact_tx_streamer_client::CompactTxStreamerClient, BlockId, BlockRange, ChainSpec,
@@ -123,13 +123,36 @@ index 599dd8a..c800b4b 100644
  use zcash_keys::encoding::AddressCodec;
  use zcash_keys::keys::{UnifiedAddressRequest, UnifiedFullViewingKey};
 -use zcash_primitives::transaction::TxId;
-+use zcash_client_backend::data_api::wallet::decrypt_and_store_transaction;
++use zcash_client_backend::{decrypt_transaction, TransferType};
++use zcash_protocol::memo::{Memo, MemoBytes};
 +use zcash_primitives::transaction::{Transaction, TxId};
 +use zcash_protocol::consensus::{BlockHeight, BranchId};
  
  pub type MemoryWallet<T> = Wallet<MemoryWalletDb<Network>, T>;
  pub type AccountId = <MemoryWalletDb<Network> as WalletRead>::AccountId;
-@@ -607,6 +609,62 @@ impl WebWallet {
+@@ -94,6 +97,21 @@ pub type NoteRef = <MemoryWalletDb<Network> as InputSource>::NoteRef;
+ /// The full PCZT flow: `pczt_create` → `pczt_sign` → `pczt_prove` → `pczt_send`
+ /// ```
+ ///
++/// Zcash Ledger: one transaction as recovered by `enhance_transactions`.
++#[derive(Debug, Default, Serialize)]
++struct EnhancedTx {
++    txid: String,
++    kind: &'static str,
++    amount: u64,
++    fee: Option<u64>,
++    memo: Option<String>,
++    incoming: u64,
++    internal: u64,
++    outgoing: u64,
++    #[serde(skip)]
++    memos: Vec<String>,
++}
++
+ #[wasm_bindgen]
+ #[derive(Clone)]
+ pub struct WebWallet {
+@@ -607,6 +625,126 @@ impl WebWallet {
          )
      }
  
@@ -137,26 +160,31 @@ index 599dd8a..c800b4b 100644
 +    ///
 +    /// Compact-block scanning only trial-decrypts the first bytes of each output, so it
 +    /// finds incoming notes and spends, but not memos, not what was paid to others and not
-+    /// fees. This downloads every wallet transaction in full (lightwalletd `GetTransaction`)
-+    /// and decrypts it with the viewing key (incoming + outgoing viewing keys), which fills
-+    /// in memos and sent notes. Call it after `sync()`. Returns how many txs were enhanced.
++    /// fees. This downloads every wallet transaction in full (lightwalletd `GetTransaction`),
++    /// decrypts it with the viewing key (incoming, internal and outgoing viewing keys) and
++    /// returns one summary per transaction, keyed by the txid lightwalletd knows it by:
++    ///
++    /// `[{ txid, kind: "received" | "sent" | "internal", amount, fee, memo,
++    ///     incoming, internal, outgoing }]` (amounts in zatoshis).
++    ///
++    /// Call it after `sync()`. Nothing is written to the wallet database.
++    ///
++    /// NU8 (consensus branch 0x42E13092, active on mainnet from 3,685,000 and on testnet
++    /// from 4,726,000) still uses the v6 transaction format, but the librustzcash release we
++    /// build against predates it and refuses the unknown branch id. We substitute the NU7
++    /// branch id in the header before parsing. That changes the txid the parser computes,
++    /// which is why results are keyed by the requested txid and not stored.
 +    ///
 +    /// Privacy: the lightwalletd server learns which txids belong to this wallet.
-+    pub async fn enhance_transactions(&self) -> Result<u32, Error> {
-+        let txids: Vec<TxId> = {
++    pub async fn enhance_transactions(&self) -> Result<JsValue, Error> {
++        let (txids, ufvks) = {
 +            let db = self.inner.db.read().await;
-+            let mut out = Vec::new();
-+            for txid in db.tx_table().keys() {
-+                // The memory store returns Err (not Ok(None)) for txs seen only in compact blocks.
-+                if !matches!(db.get_transaction(*txid), Ok(Some(_))) {
-+                    out.push(*txid);
-+                }
-+            }
-+            out
++            let txids: Vec<TxId> = db.tx_table().keys().copied().collect();
++            (txids, db.get_unified_full_viewing_keys()?)
 +        };
 +        let tip = self.get_latest_block().await? as u32;
 +        let mut client = self.client();
-+        let mut enhanced = 0u32;
++        let mut out: Vec<EnhancedTx> = Vec::new();
 +        for txid in txids {
 +            let raw = client
 +                .get_transaction(TxFilter {
@@ -175,18 +203,77 @@ index 599dd8a..c800b4b 100644
 +                &self.inner.network,
 +                mined_height.unwrap_or(BlockHeight::from_u32(tip + 1)),
 +            );
-+            let tx = match Transaction::read(&raw.data[..], branch_id) {
++            let mut data = raw.data;
++            // v5+ header: version (4) | version group id (4) | consensus branch id (4).
++            if data.len() > 12 {
++                let header = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) & 0x7fff_ffff;
++                let declared = u32::from_le_bytes([data[8], data[9], data[10], data[11]]);
++                if header >= 5 && BranchId::try_from(declared).is_err() {
++                    data[8..12].copy_from_slice(&u32::from(branch_id).to_le_bytes());
++                }
++            }
++            let tx = match Transaction::read(&data[..], branch_id) {
 +                Ok(tx) => tx,
 +                Err(e) => {
 +                    tracing::warn!("could not parse tx {}: {}", txid, e);
 +                    continue;
 +                }
 +            };
-+            let mut db = self.inner.db.write().await;
-+            decrypt_and_store_transaction(&self.inner.network, &mut *db, &tx, mined_height)?;
-+            enhanced += 1;
++            let d = decrypt_transaction(
++                &self.inner.network,
++                mined_height,
++                Some(BlockHeight::from_u32(tip)),
++                &tx,
++                &ufvks,
++            );
++
++            let mut sum = EnhancedTx {
++                txid: txid.to_string(),
++                ..Default::default()
++            };
++            let mut add = |value: u64, transfer: TransferType, memo: &MemoBytes| {
++                match transfer {
++                    TransferType::Incoming => sum.incoming += value,
++                    TransferType::Outgoing => sum.outgoing += value,
++                    _ => sum.internal += value,
++                }
++                if let Ok(Memo::Text(text)) = Memo::try_from(memo) {
++                    let text = text.to_string();
++                    if !text.is_empty() && !sum.memos.contains(&text) {
++                        sum.memos.push(text);
++                    }
++                }
++            };
++            for o in d.sapling_outputs() {
++                add(o.note().value().inner(), o.transfer_type(), o.memo());
++            }
++            for o in d.orchard_outputs().iter().chain(d.ironwood_outputs()) {
++                add(o.note().0.value().inner(), o.transfer_type(), o.memo());
++            }
++
++            // Change (internal) or outgoing outputs mean this wallet funded the tx.
++            let funded = sum.outgoing > 0 || sum.internal > 0;
++            if funded {
++                sum.fee = tx
++                    .fee_paid(|_| Ok::<_, zcash_protocol::value::BalanceError>(None))
++                    .ok()
++                    .flatten()
++                    .map(u64::from);
++            }
++            if funded && sum.outgoing > 0 {
++                sum.kind = "sent";
++                sum.amount = sum.outgoing;
++            } else if funded {
++                sum.kind = "internal";
++                sum.amount = sum.incoming;
++            } else {
++                sum.kind = "received";
++                sum.amount = sum.incoming;
++            }
++            sum.memo = if sum.memos.is_empty() { None } else { Some(sum.memos.join("\n")) };
++            out.push(sum);
 +        }
-+        Ok(enhanced)
++        Ok(serde_wasm_bindgen::to_value(&out)?)
 +    }
 +
      ///////////////////////////////////////////////////////////////////////////////////////
