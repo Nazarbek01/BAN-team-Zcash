@@ -50,7 +50,6 @@ const en = {
   'sample.button': 'Try sample data',
   'scan.button': 'Scan privately',
   'scan.busy': 'Scanning…',
-  'scan.busyPct': 'Scanning… {pct}%',
   'import.button': 'Load JSON file',
   'import.hint': 'No viewing key at hand? Load a RawTx JSON export (the format is in the README).',
 
@@ -70,6 +69,11 @@ const en = {
   'progress.title': 'Scanning the chain in your browser',
   'progress.long': 'This can take a few minutes. You can keep the tab open in the background.',
   'progress.cancel': 'Cancel',
+  'stage.init': 'Loading the Zcash cryptography (WASM)…',
+  'stage.syncing': 'Scanning blocks and decrypting your notes…',
+  'stage.enhancing': 'Downloading full transactions for memos and fees…',
+  'stage.reading': 'Reading the history…',
+  'stage.done': 'Building the books…',
   'progress.cancelled': 'Scan cancelled. The key was removed from the field.',
   'progress.prices': 'Loading daily ZEC prices in KZT and USD…',
 
@@ -110,6 +114,7 @@ const en = {
   'net': 'Net',
   'totals.missing': 'No price: {n}. Left out of the KZT and USD totals (pending, or the price service is unavailable).',
   'totals.incomplete': 'Fee unknown: {n}. Totals may be slightly off; these rows are marked in the journal.',
+  'totals.partial': 'Incomplete data: {n}. The full transaction could not be downloaded, so a memo or an outgoing amount may be missing. Scan again to retry.',
   'totals.transfers': 'Internal transfers (change, shielding): {n}, not counted as income or expense.',
 
   'filter.legend': 'Period',
@@ -129,6 +134,7 @@ const en = {
   'col.incomeFiat': 'Income, KZT / USD',
   'col.expenseFiat': 'Expenses, KZT / USD',
   'row.incomplete': 'incomplete data',
+  'row.incompleteTitle': 'The full transaction was not downloaded: the memo and the outgoing amount may be missing.',
   'col.fee': 'Fee, ZEC',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
@@ -147,6 +153,9 @@ const en = {
   'empty.title': 'No transactions found',
   'empty.why': 'Most often the birthday is later than the first payment of the wallet, or the key belongs to another network.',
   'empty.action': 'Change birthday',
+  'empty.whyImport': 'The file has no transactions. Check that you exported the right wallet account.',
+  'empty.actionImport': 'Load another file',
+  'empty.keyAgain': 'The key was removed after the scan: paste it again with an earlier birthday.',
   'empty.period': 'No transactions in this period.',
 
   'months.title': 'By month',
@@ -205,7 +214,6 @@ const ru: Dict = {
   'sample.button': 'Показать на примере',
   'scan.button': 'Сканировать',
   'scan.busy': 'Сканирую…',
-  'scan.busyPct': 'Сканирую… {pct}%',
   'import.button': 'Загрузить JSON-файл',
   'import.hint': 'Нет ключа под рукой? Загрузите выгрузку RawTx в JSON (формат описан в README).',
 
@@ -225,6 +233,11 @@ const ru: Dict = {
   'progress.title': 'Сканирую блокчейн в вашем браузере',
   'progress.long': 'Это может занять несколько минут. Вкладку можно не закрывать и заниматься другим.',
   'progress.cancel': 'Отменить',
+  'stage.init': 'Загружаю криптографию Zcash (WASM)…',
+  'stage.syncing': 'Сканирую блоки и расшифровываю ваши ноты…',
+  'stage.enhancing': 'Загружаю полные транзакции для мемо и комиссий…',
+  'stage.reading': 'Читаю историю…',
+  'stage.done': 'Собираю журнал…',
   'progress.cancelled': 'Скан отменён. Ключ удалён из поля.',
   'progress.prices': 'Загружаю дневной курс ZEC в KZT и USD…',
 
@@ -265,6 +278,7 @@ const ru: Dict = {
   'net': 'Итого',
   'totals.missing': 'Без курса: {n}. В итоги KZT и USD не входят (ожидают подтверждения или сервис курсов недоступен).',
   'totals.incomplete': 'Комиссия неизвестна: {n}. Итоги могут немного отличаться, такие строки отмечены в журнале.',
+  'totals.partial': 'Данные неполные: {n}. Полную транзакцию загрузить не удалось, мемо или исходящая сумма могут отсутствовать. Повторите скан.',
   'totals.transfers': 'Внутренние переводы (сдача, shielding): {n}, не считаются доходом или расходом.',
 
   'filter.legend': 'Период',
@@ -284,6 +298,7 @@ const ru: Dict = {
   'col.incomeFiat': 'Доход, KZT / USD',
   'col.expenseFiat': 'Расходы, KZT / USD',
   'row.incomplete': 'данные неполные',
+  'row.incompleteTitle': 'Полная транзакция не загружена: мемо и исходящая сумма могут отсутствовать.',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Назначение платежа',
   'col.pool': 'Пул',
@@ -302,6 +317,9 @@ const ru: Dict = {
   'empty.title': 'Операций не найдено',
   'empty.why': 'Чаще всего birthday указан позже первой операции кошелька или ключ от другой сети.',
   'empty.action': 'Изменить birthday',
+  'empty.whyImport': 'В файле нет операций. Проверьте, что выгружен нужный счёт кошелька.',
+  'empty.actionImport': 'Загрузить другой файл',
+  'empty.keyAgain': 'После скана ключ удалён: вставьте его снова и укажите более раннюю высоту.',
   'empty.period': 'За этот период операций нет.',
 
   'months.title': 'По месяцам',
@@ -357,7 +375,6 @@ const kk: Dict = {
   'sample.button': 'Үлгімен көрсету',
   'scan.button': 'Сканерлеу',
   'scan.busy': 'Сканерлеп жатыр…',
-  'scan.busyPct': 'Сканерлеп жатыр… {pct}%',
   'import.button': 'JSON файлын жүктеу',
   'import.hint': 'Кілт жоқ па? RawTx JSON экспортын жүктеңіз (форматы README ішінде).',
 
@@ -377,6 +394,11 @@ const kk: Dict = {
   'progress.title': 'Блокчейнді браузеріңізде сканерлеп жатырмыз',
   'progress.long': 'Бұл бірнеше минутқа созылуы мүмкін. Бетбелгіні жаппай, басқа іспен айналыса беріңіз.',
   'progress.cancel': 'Болдырмау',
+  'stage.init': 'Zcash криптографиясын (WASM) жүктеп жатыр…',
+  'stage.syncing': 'Блоктарды сканерлеп, ноталарыңыздың шифрын ашып жатыр…',
+  'stage.enhancing': 'Мемо мен комиссия үшін толық транзакцияларды жүктеп жатыр…',
+  'stage.reading': 'Тарихты оқып жатыр…',
+  'stage.done': 'Журналды құрастырып жатыр…',
   'progress.cancelled': 'Сканерлеу тоқтатылды. Кілт өрістен өшірілді.',
   'progress.prices': 'ZEC күндік бағамын KZT және USD бойынша жүктеп жатыр…',
 
@@ -417,6 +439,7 @@ const kk: Dict = {
   'net': 'Нәтиже',
   'totals.missing': 'Бағамы жоқ: {n}. KZT және USD қорытындысына кірмейді (растауды күтуде немесе бағам сервисі қолжетімсіз).',
   'totals.incomplete': 'Комиссия белгісіз: {n}. Қорытынды сәл өзгеше болуы мүмкін, бұл жолдар журналда белгіленген.',
+  'totals.partial': 'Деректер толық емес: {n}. Толық транзакцияны жүктеу мүмкін болмады, мемо немесе шығыс сомасы болмауы мүмкін. Қайта сканерлеңіз.',
   'totals.transfers': 'Ішкі аударымдар (қайтарым, shielding): {n}, кіріс немесе шығыс болып саналмайды.',
 
   'filter.legend': 'Кезең',
@@ -436,6 +459,7 @@ const kk: Dict = {
   'col.incomeFiat': 'Кіріс, KZT / USD',
   'col.expenseFiat': 'Шығыстар, KZT / USD',
   'row.incomplete': 'деректер толық емес',
+  'row.incompleteTitle': 'Толық транзакция жүктелмеді: мемо мен шығыс сомасы болмауы мүмкін.',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Төлем мақсаты',
   'col.pool': 'Пул',
@@ -454,6 +478,9 @@ const kk: Dict = {
   'empty.title': 'Операциялар табылмады',
   'empty.why': 'Көбіне birthday әмиянның алғашқы операциясынан кеш көрсетілген немесе кілт басқа желіге тиесілі.',
   'empty.action': 'Birthday өзгерту',
+  'empty.whyImport': 'Файлда операциялар жоқ. Әмиянның дұрыс шоты экспортталғанын тексеріңіз.',
+  'empty.actionImport': 'Басқа файл жүктеу',
+  'empty.keyAgain': 'Сканерлеуден кейін кілт өшірілді: оны қайта қойып, ертерек биіктікті көрсетіңіз.',
   'empty.period': 'Бұл кезеңде операциялар жоқ.',
 
   'months.title': 'Айлар бойынша',

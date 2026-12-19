@@ -239,7 +239,8 @@ select.cat:focus-visible { outline: 2px solid var(--gold-deep); }
   background: transparent; color: var(--muted); cursor: pointer;
 }
 .icon-btn:hover { background: var(--press); color: var(--ink); }
-.badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font: 600 12px/1.5 var(--sans); background: var(--press); color: var(--ink-2); }
+.badge { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; padding: 2px 8px; border-radius: 4px; font: 600 12px/1.5 var(--sans); background: var(--press); color: var(--ink-2); }
+.badge .icon { width: 14px; height: 14px; }
 .badge.warn { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--ink); }
 tr.st-pending td { font-style: italic; }
 tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
@@ -249,6 +250,21 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 .months h2 { margin-bottom: 12px; }
 
 .foot { color: var(--muted); font-size: 14px; padding-top: 48px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- wide screens: privacy picture next to the form ---------- */
+.form-layout { display: block; }
+.intro[hidden] + .form-layout { margin-top: 32px; }
+.privacy-aside { display: none; }
+.privacy-aside .flow { grid-template-columns: 1fr; }
+.privacy-aside .flow-arrow { justify-self: center; transform: rotate(90deg); }
+.privacy-aside h2 { margin-bottom: 4px; }
+.flow-wrap p { font-size: 14px; }
+@media (min-width: 1100px) {
+  .form-layout { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .privacy-aside { display: block; position: sticky; top: 24px; }
+  .privacy-details { display: none; }
+  .form-col > .progress, .form-col > .failure { margin-top: 0; }
+}
 
 /* ---------- small screens ---------- */
 @media (max-width: 760px) {
@@ -262,6 +278,18 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 }
 @media (max-width: 599px) {
   :root { --control: 48px; }
+  /* Keep "Scan" above the fold on a 390×844 phone (A3): one-line header, no lead paragraph. */
+  .top { flex-wrap: nowrap; padding-top: 16px; }
+  .brand p { display: none; }
+  .brand h1 { font-size: 16px; }
+  .lang { gap: 0; }
+  .lang-btn { min-width: 44px; padding: 0 8px; }
+  .intro { padding: 16px 0; }
+  .intro p { display: none; }
+  .key-form { gap: 16px; }
+  .key-form details.more { margin-top: -8px; }
+  .tile .zec { font-size: 16px; }
+  .tile.net .zec { font-size: 28px; }
   .top, main, .foot { padding-left: 16px; padding-right: 16px; }
   .card { padding: 16px; }
   .form-actions { flex-direction: column-reverse; }   /* primary on top (B5) */

@@ -51,7 +51,7 @@ export function mountApp(root: HTMLElement) {
   let view: View = 'form';
   let data: Data | null = null;
   let failure: Failure | null = null;
-  let busy: { pct: number | null; message: string } | null = null;
+  let busy: { stage: ScanProgress['stage']; detail: string } | null = null;
   let runId = 0;
   let lastSource: Source = 'webzjs';
   let lastFile: File | null = null;
@@ -206,12 +206,13 @@ export function mountApp(root: HTMLElement) {
       scanner = getScanner('sample');
     }
 
-    busy = { pct: null, message: '' };
+    busy = { stage: 'init', detail: '' };
     render();
     progressEl?.scrollIntoView({ block: 'nearest' });
     const onProgress = (p: ScanProgress) => {
       if (id !== runId || !busy) return;
-      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: p.message };
+      // No percent: WebZjs sync() cannot report one. Localised stage + the scanner's own detail line.
+      busy = { stage: p.stage, detail: p.message };
       paintProgress();
     };
 
@@ -351,7 +352,7 @@ export function mountApp(root: HTMLElement) {
 
     forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
     scanBtn = h('button', { type: 'submit', class: 'primary', disabled: !!busy },
-      busy ? (busy.pct != null && lastSource === 'webzjs' ? t('scan.busyPct', { pct: busy.pct }) : t('scan.busy')) : t('scan.button'));
+      busy ? t('scan.busy') : t('scan.button'));
 
     const form = h('form', { class: 'card key-form', novalidate: true, autocomplete: 'off', 'aria-labelledby': 'intro-title' },
       // Key
@@ -392,47 +393,57 @@ export function mountApp(root: HTMLElement) {
       h('h2', { id: 'intro-title' }, t('intro.title')),
       h('p', {}, t('intro.lead')),
     );
-    const out: HTMLElement[] = [intro];
-    if (busy) out.push(progressCard());
-    else if (failure) out.push(failureCard(failure));
-    out.push(form);
+    const col = h('div', { class: 'form-col' });
+    if (busy) col.append(progressCard());
+    else if (failure) col.append(failureCard(failure));
+    col.append(form);
+    // Wide screens (the 1920×1080 demo) show the privacy picture next to the form;
+    // narrow ones keep it in the "How it works" details inside the form.
+    const aside = h('aside', { class: 'card privacy-aside', 'aria-labelledby': 'aside-title' },
+      h('h2', { id: 'aside-title' }, t('privacy.how')),
+      flowDiagram(),
+    );
+    const out: HTMLElement[] = [intro, h('div', { class: 'form-layout' }, col, aside)];
 
     // Restore field errors after a re-render (e.g. language switch).
     queueMicrotask(() => { showFieldError('key'); showFieldError('bd'); updateEstimate(); });
     return out;
   }
 
-  function privacyBlock() {
+  function flowDiagram() {
     const box = (title: Key, text: Key, cls: string) =>
       h('div', { class: `flow-box ${cls}` }, h('strong', {}, t(title)), h('span', {}, t(text)));
+    return h('div', { class: 'flow-wrap' },
+      h('div', { class: 'flow' },
+        box('privacy.browser', 'privacy.browserText', 'local'),
+        h('span', { class: 'flow-arrow', 'aria-hidden': 'true' }, '⇄'),
+        h('div', { class: 'flow-col' },
+          box('privacy.server', 'privacy.serverText', 'remote'),
+          box('privacy.prices', 'privacy.pricesText', 'remote'),
+        ),
+      ),
+      h('p', {}, h('a', { href: `${REPO_URL}#readme`, rel: 'noopener noreferrer' }, t('privacy.more'))),
+    );
+  }
+
+  function privacyBlock() {
     return h('div', { class: 'privacy' },
       h('p', { class: 'privacy-line' }, h('strong', {}, t('privacy.line'))),
-      h('details', { class: 'more' },
-        h('summary', {}, t('privacy.how')),
-        h('div', { class: 'flow' },
-          box('privacy.browser', 'privacy.browserText', 'local'),
-          h('span', { class: 'flow-arrow', 'aria-hidden': 'true' }, '⇄'),
-          h('div', { class: 'flow-col' },
-            box('privacy.server', 'privacy.serverText', 'remote'),
-            box('privacy.prices', 'privacy.pricesText', 'remote'),
-          ),
-        ),
-        h('p', {}, h('a', { href: `${REPO_URL}#readme`, rel: 'noopener noreferrer' }, t('privacy.more'))),
-      ),
+      h('details', { class: 'more privacy-details' }, h('summary', {}, t('privacy.how')), flowDiagram()),
     );
   }
 
   function progressCard() {
     const fill = h('div', { class: 'bar-fill' });
-    const bar = h('div', {
-      class: 'bar', role: 'progressbar', 'aria-label': t('progress.title'),
-      'aria-valuemin': '0', 'aria-valuemax': '100',
-    }, fill);
+    // Indeterminate on purpose: no aria-valuenow, so screen readers do not announce a fake percent.
+    const bar = h('div', { class: 'bar indeterminate', role: 'progressbar', 'aria-label': t('progress.title') }, fill);
     const msg = h('p', { class: 'progress-msg', role: 'status', 'aria-live': 'polite' });
+    const detail = h('p', { class: 'hint progress-detail mono' });
     progressEl = h('section', { class: 'card progress', 'aria-labelledby': 'progress-title' },
       h('h2', { id: 'progress-title' }, t('progress.title')),
       bar,
       msg,
+      detail,
       lastSource === 'webzjs' ? h('p', { class: 'hint' }, t('progress.long')) : null,
       h('div', { class: 'form-actions' },
         h('button', { type: 'button', class: 'secondary', onclick: cancel }, t('progress.cancel'))),
@@ -443,24 +454,13 @@ export function mountApp(root: HTMLElement) {
 
   function paintProgress() {
     if (!busy) return;
-    if (scanBtn) {
-      scanBtn.textContent = busy.pct != null && lastSource === 'webzjs'
-        ? t('scan.busyPct', { pct: busy.pct }) : t('scan.busy');
-    }
+    if (scanBtn) scanBtn.textContent = t('scan.busy');
     if (!progressEl) return;
-    const bar = progressEl.querySelector<HTMLElement>('.bar')!;
-    const fill = progressEl.querySelector<HTMLElement>('.bar-fill')!;
     const msg = progressEl.querySelector<HTMLElement>('.progress-msg')!;
-    if (busy.pct != null) {
-      bar.classList.remove('indeterminate');
-      bar.setAttribute('aria-valuenow', String(busy.pct));
-      fill.style.width = `${busy.pct}%`;
-    } else {
-      bar.classList.add('indeterminate');
-      bar.removeAttribute('aria-valuenow');
-      fill.style.width = '';
-    }
-    msg.textContent = busy.pct != null ? `${busy.message} · ${busy.pct}%` : busy.message;
+    const detail = progressEl.querySelector<HTMLElement>('.progress-detail')!;
+    const stageText = t(`stage.${busy.stage}` as Key);
+    if (msg.textContent !== stageText) msg.textContent = stageText; // announce stage changes only
+    detail.textContent = busy.detail;
   }
 
   function failureCard(f: Failure) {
@@ -549,7 +549,8 @@ export function mountApp(root: HTMLElement) {
     if (!data || !reportEl || !toolbarEl) return;
     const d = data;
     const report = periodReport(d);
-    const nIncomplete = report.rows.filter(isIncomplete).length;
+    const nPartial = report.rows.filter((r) => r.complete === false).length;
+    const nFee = report.rows.filter((r) => r.complete !== false && feeUnknown(r)).length;
 
     if (!d.txs.length) {
       reportEl.replaceChildren(emptyState());
@@ -557,24 +558,46 @@ export function mountApp(root: HTMLElement) {
     }
     reportEl.replaceChildren(
       h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
-      nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
+      nPartial ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nPartial) }))) : h('span', { hidden: true }),
+      nFee ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', nFee) }))) : h('span', { hidden: true }),
       tiles(report),
       toolbarEl,
       h('h2', {}, t('journal.title')),
       report.rows.length
         ? ledgerTable(report)
-        : h('div', { class: 'card empty' }, h('p', {}, t('empty.period'))),
+        : emptyPeriod(),
       months(report) ?? h('span', { hidden: true }),
     );
     if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
   }
 
   function emptyState() {
+    // E5: what happened, the likely reason for this source, one action that fixes it.
+    const src = data?.source;
+    const why: Key = src === 'import' ? 'empty.whyImport' : 'empty.why';
+    const action = src === 'import'
+      ? h('button', { type: 'button', class: 'secondary', onclick: () => fileInput.click() }, t('empty.actionImport'))
+      : h('button', { type: 'button', class: 'secondary', onclick: editBirthday }, t('empty.action'));
     return h('section', { class: 'card empty', 'aria-labelledby': 'results-title' },
       h('h2', { id: 'results-title', tabindex: '-1' }, t('empty.title')),
-      h('p', {}, t('empty.why')),
+      h('p', {}, t(why)),
+      src === 'webzjs' ? h('p', { class: 'hint' }, t('empty.keyAgain')) : null,
+      h('div', { class: 'form-actions start' }, action),
+    );
+  }
+
+  function emptyPeriod() {
+    return h('div', { class: 'card empty' },
+      h('p', {}, t('empty.period')),
       h('div', { class: 'form-actions start' },
-        h('button', { type: 'button', class: 'secondary', onclick: editBirthday }, t('empty.action'))),
+        h('button', {
+          type: 'button', class: 'secondary',
+          onclick: () => {
+            filter.from = filter.to = '';
+            toolbarEl?.querySelectorAll<HTMLInputElement>('input[type=date]').forEach((i) => { i.value = ''; });
+            paintReport();
+          },
+        }, t('filter.reset'))),
     );
   }
 
@@ -631,7 +654,6 @@ export function mountApp(root: HTMLElement) {
   }
 
   function ledgerRow(row: PricedRow) {
-    const feeUnknown = !row.feeKnown && row.category !== 'income';
     const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
       ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
         h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
@@ -658,9 +680,11 @@ export function mountApp(root: HTMLElement) {
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
       h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd)),
       h('td', { class: 'num mono muted' },
-        feeUnknown ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeZec ? fmtZec(row.feeZec) : '—'),
-      h('td', { class: 'memo' }, memoCell(row.memo),
-        row.complete === false ? h('span', { class: 'badge warn' }, t('row.incomplete')) : null),
+        feeUnknown(row) ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeZec ? fmtZec(row.feeZec) : '—'),
+      h('td', { class: 'memo' },
+        // Not enhanced: an empty memo means "unknown", never "no memo".
+        row.complete === false && !row.memo ? null : memoCell(row.memo),
+        row.complete === false ? h('span', { class: 'badge warn', title: t('row.incompleteTitle') }, icon('warn'), t('row.incomplete')) : null),
       h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
     );
   }
@@ -705,7 +729,12 @@ export function mountApp(root: HTMLElement) {
 
 /** A row the accountant should double-check: the scanner could not read the full tx, or the fee is unknown. */
 function isIncomplete(row: PricedRow): boolean {
-  return row.complete === false || (!row.feeKnown && row.category !== 'income');
+  return row.complete === false || feeUnknown(row);
+}
+
+/** Received payments never carry our fee; elsewhere an unknown fee is a gap, not "free". */
+function feeUnknown(row: PricedRow): boolean {
+  return !row.feeKnown && row.category !== 'income';
 }
 
 /** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
