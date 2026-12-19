@@ -281,7 +281,7 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 /* ---------- theme: turquoise sheet ---------- */
 .top { max-width: none; padding: 16px max(24px, calc((100% - 1192px) / 2)); border-bottom: 1px solid var(--line); background: var(--card); }
 main, .foot { max-width: 1240px; }
-.logo { display: block; width: 48px; height: 48px; border-radius: 14px; }
+.logo { display: block; width: 48px; height: 48px; border-radius: 50%; background: none; }
 .lang-btn[aria-pressed="true"] { border-color: var(--line); background: var(--paper); }
 
 /* Key screen: headline left, form right. Only while the intro is shown (not during scan or error). */
