@@ -55,9 +55,8 @@ accountant understands:
 
 | Party | Learns | Does not learn |
 |---|---|---|
-| This website (static files) | nothing: no backend, no analytics | key, addresses, amounts |
+| This website (static files) | nothing: no backend, no analytics. Prices come from a static file shipped with the site (`public/prices/zec-daily.json`), so no price service is contacted | key, addresses, amounts, dates |
 | lightwalletd server (`zjs.zec.rocks`) | your IP; which block range you scanned (≈ wallet birthday); **which txids are yours** (full-tx downloads) | key, amounts, memos, counterparties |
-| Price APIs (`api.coingecko.com`, fallback `api.binance.com`) | your IP and that someone asked for ZEC daily prices | anything about your transactions |
 | Your browser storage | cached prices, your manual category changes | the key (never stored) |
 | Anyone you give the CSV | full history with txids and amounts | |
 
@@ -113,7 +112,7 @@ Income **7.55 ZEC**, Expenses **2.35 ZEC**, Fees **0.0007 ZEC**, Net **5.1993 ZE
 - First scan of an old wallet is slow: enter a recent birthday height.
 - The wallet is kept in memory only; reloading the page rescans.
 - Fees are shown only for transactions this wallet paid.
-- USD price is the last quote of the UTC day (CoinGecko, which serves only the last 365 days for free; older dates fall back to Binance, which is blocked in some countries), not the exact moment of the tx.
+- Prices are daily closes (UTC) from a snapshot bundled with the site (ZEC/USD from Kraken, USD/KZT from the National Bank of Kazakhstan via Frankfurter), refreshed with `node src/ledger/update-prices.mjs` before deploy. Transactions after the snapshot date have no fiat value until it is refreshed.
 - _TODO: NU7 compatibility notes after testing on mainnet._
 
 ## 8. Demo links
