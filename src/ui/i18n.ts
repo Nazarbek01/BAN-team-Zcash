@@ -18,7 +18,7 @@ const en = {
   'lang.label': 'Interface language',
 
   'intro.title': 'Accountant-ready books from a Zcash viewing key',
-  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the USD value on the day. Export to CSV for your accountant.',
+  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the KZT and USD value on the day. Export to CSV for your accountant.',
 
   'key.label': 'Viewing key (UFVK)',
   'key.what': 'What is a UFVK?',
@@ -35,8 +35,8 @@ const en = {
   'privacy.browserText': 'Holds the key in memory, downloads blocks and decrypts them locally. Nothing is stored.',
   'privacy.server': 'Block server (lightwalletd)',
   'privacy.serverText': 'Sends blocks. Sees your IP, the birthday height and which transactions we download in full. Never sees the key or amounts.',
-  'privacy.prices': 'Price service',
-  'privacy.pricesText': 'Gets one date range for ZEC/USD prices. Never sees your transactions.',
+  'privacy.prices': 'Prices',
+  'privacy.pricesText': 'Nothing: prices come from a file on this site (ZEC/USD and the NBK USD/KZT rate).',
   'privacy.more': 'Full threat model in the README',
   'forget.button': 'Forget key',
   'forget.done': 'Key removed from this tab.',
@@ -71,7 +71,7 @@ const en = {
   'progress.long': 'This can take a few minutes. You can keep the tab open in the background.',
   'progress.cancel': 'Cancel',
   'progress.cancelled': 'Scan cancelled. The key was removed from the field.',
-  'progress.prices': 'Fetching ZEC/USD daily prices…',
+  'progress.prices': 'Loading daily ZEC prices in KZT and USD…',
 
   'fail.title.network': 'The block server is not answering',
   'fail.do.network': 'Check your internet connection and press “Try again”. If it keeps failing, the public server may be down: try sample data.',
@@ -108,7 +108,7 @@ const en = {
   'transfer': 'Internal transfer',
   'transfer.short': 'Internal',
   'net': 'Net',
-  'totals.missing': 'No USD price: {n}. Left out of the USD totals (pending, or the price service is unavailable).',
+  'totals.missing': 'No price: {n}. Left out of the KZT and USD totals (pending, or the price service is unavailable).',
   'totals.incomplete': 'Fee unknown: {n}. Totals may be slightly off; these rows are marked in the journal.',
   'totals.transfers': 'Internal transfers (change, shielding): {n}, not counted as income or expense.',
 
@@ -125,6 +125,10 @@ const en = {
   'col.type': 'Type',
   'col.amount': 'Amount, ZEC',
   'col.usd': 'Amount, USD',
+  'col.fiat': 'Amount, KZT / USD',
+  'col.incomeFiat': 'Income, KZT / USD',
+  'col.expenseFiat': 'Expenses, KZT / USD',
+  'row.incomplete': 'incomplete data',
   'col.fee': 'Fee, ZEC',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
@@ -169,7 +173,7 @@ const ru: Dict = {
   'lang.label': 'Язык интерфейса',
 
   'intro.title': 'Бухгалтерский журнал по ключу просмотра Zcash',
-  'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, курс USD на день операции. Выгрузка CSV для бухгалтера.',
+  'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, курс KZT и USD на день операции. Выгрузка CSV для бухгалтера.',
 
   'key.label': 'Ключ просмотра (UFVK)',
   'key.what': 'Что такое UFVK?',
@@ -186,8 +190,8 @@ const ru: Dict = {
   'privacy.browserText': 'Держит ключ в памяти, скачивает блоки и расшифровывает их здесь. Ничего не сохраняет.',
   'privacy.server': 'Сервер блоков (lightwalletd)',
   'privacy.serverText': 'Отдаёт блоки. Видит ваш IP, высоту birthday и какие транзакции мы загружаем целиком. Ключ и суммы не видит.',
-  'privacy.prices': 'Сервис курсов',
-  'privacy.pricesText': 'Получает один диапазон дат для курса ZEC/USD. Ваших операций не видит.',
+  'privacy.prices': 'Курсы',
+  'privacy.pricesText': 'Ничего: курсы берутся из файла на этом же сайте (ZEC/USD и курс USD/KZT Нацбанка).',
   'privacy.more': 'Полная модель угроз в README',
   'forget.button': 'Забыть ключ',
   'forget.done': 'Ключ удалён из памяти вкладки.',
@@ -222,7 +226,7 @@ const ru: Dict = {
   'progress.long': 'Это может занять несколько минут. Вкладку можно не закрывать и заниматься другим.',
   'progress.cancel': 'Отменить',
   'progress.cancelled': 'Скан отменён. Ключ удалён из поля.',
-  'progress.prices': 'Загружаю дневной курс ZEC/USD…',
+  'progress.prices': 'Загружаю дневной курс ZEC в KZT и USD…',
 
   'fail.title.network': 'Сервер блоков не отвечает',
   'fail.do.network': 'Проверьте интернет и нажмите «Повторить». Если не помогает, публичный сервер может быть недоступен: посмотрите пример данных.',
@@ -259,7 +263,7 @@ const ru: Dict = {
   'transfer': 'Внутренний перевод',
   'transfer.short': 'Внутренний',
   'net': 'Итого',
-  'totals.missing': 'Без курса USD: {n}. В итоги USD не входят (ожидают подтверждения или сервис курсов недоступен).',
+  'totals.missing': 'Без курса: {n}. В итоги KZT и USD не входят (ожидают подтверждения или сервис курсов недоступен).',
   'totals.incomplete': 'Комиссия неизвестна: {n}. Итоги могут немного отличаться, такие строки отмечены в журнале.',
   'totals.transfers': 'Внутренние переводы (сдача, shielding): {n}, не считаются доходом или расходом.',
 
@@ -276,6 +280,10 @@ const ru: Dict = {
   'col.type': 'Тип',
   'col.amount': 'Сумма, ZEC',
   'col.usd': 'Сумма, USD',
+  'col.fiat': 'Сумма, KZT / USD',
+  'col.incomeFiat': 'Доход, KZT / USD',
+  'col.expenseFiat': 'Расходы, KZT / USD',
+  'row.incomplete': 'данные неполные',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Назначение платежа',
   'col.pool': 'Пул',
@@ -317,7 +325,7 @@ const kk: Dict = {
   'lang.label': 'Интерфейс тілі',
 
   'intro.title': 'Zcash көру кілті бойынша бухгалтерлік журнал',
-  'intro.lead': 'Кіріс, шығыс және комиссия. Қайтарым нақты шығыстан бөлек, мемо төлем мақсаты ретінде, операция күнгі USD бағамы. Бухгалтерге CSV жүктеу.',
+  'intro.lead': 'Кіріс, шығыс және комиссия. Қайтарым нақты шығыстан бөлек, мемо төлем мақсаты ретінде, операция күнгі KZT және USD бағамы. Бухгалтерге CSV жүктеу.',
 
   'key.label': 'Көру кілті (UFVK)',
   'key.what': 'UFVK деген не?',
@@ -334,8 +342,8 @@ const kk: Dict = {
   'privacy.browserText': 'Кілтті жадта ұстайды, блоктарды жүктеп, осында шифрын ашады. Ештеңе сақтамайды.',
   'privacy.server': 'Блок сервері (lightwalletd)',
   'privacy.serverText': 'Блоктарды береді. IP мекенжайыңызды, birthday биіктігін және қай транзакцияларды толық жүктейтінімізді көреді. Кілт пен сомаларды көрмейді.',
-  'privacy.prices': 'Бағам сервисі',
-  'privacy.pricesText': 'ZEC/USD бағамы үшін бір күндер аралығын алады. Операцияларыңызды көрмейді.',
+  'privacy.prices': 'Бағамдар',
+  'privacy.pricesText': 'Ештеңе: бағамдар осы сайттағы файлдан алынады (ZEC/USD және ҰБ USD/KZT бағамы).',
   'privacy.more': 'Толық қауіп моделі README ішінде',
   'forget.button': 'Кілтті ұмыту',
   'forget.done': 'Кілт бетбелгі жадынан өшірілді.',
@@ -370,7 +378,7 @@ const kk: Dict = {
   'progress.long': 'Бұл бірнеше минутқа созылуы мүмкін. Бетбелгіні жаппай, басқа іспен айналыса беріңіз.',
   'progress.cancel': 'Болдырмау',
   'progress.cancelled': 'Сканерлеу тоқтатылды. Кілт өрістен өшірілді.',
-  'progress.prices': 'ZEC/USD күндік бағамын жүктеп жатыр…',
+  'progress.prices': 'ZEC күндік бағамын KZT және USD бойынша жүктеп жатыр…',
 
   'fail.title.network': 'Блок сервері жауап бермейді',
   'fail.do.network': 'Интернетті тексеріп, «Қайталау» түймесін басыңыз. Көмектеспесе, ашық сервер қолжетімсіз болуы мүмкін: үлгі деректерді қараңыз.',
@@ -407,7 +415,7 @@ const kk: Dict = {
   'transfer': 'Ішкі аударым',
   'transfer.short': 'Ішкі',
   'net': 'Нәтиже',
-  'totals.missing': 'USD бағамы жоқ: {n}. USD қорытындысына кірмейді (растауды күтуде немесе бағам сервисі қолжетімсіз).',
+  'totals.missing': 'Бағамы жоқ: {n}. KZT және USD қорытындысына кірмейді (растауды күтуде немесе бағам сервисі қолжетімсіз).',
   'totals.incomplete': 'Комиссия белгісіз: {n}. Қорытынды сәл өзгеше болуы мүмкін, бұл жолдар журналда белгіленген.',
   'totals.transfers': 'Ішкі аударымдар (қайтарым, shielding): {n}, кіріс немесе шығыс болып саналмайды.',
 
@@ -424,6 +432,10 @@ const kk: Dict = {
   'col.type': 'Түрі',
   'col.amount': 'Сомасы, ZEC',
   'col.usd': 'Сомасы, USD',
+  'col.fiat': 'Сомасы, KZT / USD',
+  'col.incomeFiat': 'Кіріс, KZT / USD',
+  'col.expenseFiat': 'Шығыстар, KZT / USD',
+  'row.incomplete': 'деректер толық емес',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Төлем мақсаты',
   'col.pool': 'Пул',
@@ -537,6 +549,14 @@ export function fmtUsd(n: number | null): string {
   if (n == null) return '—';
   return new Intl.NumberFormat(locale(), {
     style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
+  }).format(n);
+}
+
+/** "1 234 567,50 ₸" in ru/kk, "₸1,234,567.50" in en. */
+export function fmtKzt(n: number | null): string {
+  if (n == null) return '—';
+  return new Intl.NumberFormat(locale(), {
+    style: 'currency', currency: 'KZT', currencyDisplay: 'narrowSymbol',
   }).format(n);
 }
 

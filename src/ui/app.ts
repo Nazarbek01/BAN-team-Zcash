@@ -1,17 +1,17 @@
 import { getScanner } from '../chain';
 import { SAMPLE_PRICES } from '../chain/mock';
+import { ImportScanner } from '../chain/import';
 import { toCsv } from '../ledger/csv';
-import { fetchDailyPrices } from '../ledger/prices';
-import { buildReport, utcDate } from '../ledger/report';
+import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
+import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
 import type {
-  Category, LedgerReport, LedgerRow, Network, PriceTable, RawTx, ScanProgress, Scanner,
+  Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
 import { download, h, icon } from './dom';
 import {
-  fmtDate, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
+  fmtDate, fmtInt, fmtKzt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
-import { fileScanner } from './import-file';
 import {
   checkBirthday, checkKey, classifyError, estimateTime, looksLikeSeed, MIN_BIRTHDAY, scrub,
   type FailKind,
@@ -25,7 +25,7 @@ type View = 'form' | 'results';
 
 interface Data {
   txs: RawTx[];
-  prices: PriceTable;
+  prices: DailyPrices;
   network: Network;
   source: Source;
   fileName?: string;
@@ -201,7 +201,7 @@ export function mountApp(root: HTMLElement) {
       scanner = getScanner('webzjs');
     } else if (source === 'import') {
       if (!lastFile) return;
-      scanner = fileScanner(lastFile);
+      scanner = new ImportScanner(lastFile);
     } else {
       scanner = getScanner('sample');
     }
@@ -221,9 +221,9 @@ export function mountApp(root: HTMLElement) {
       if (id !== runId) return; // cancelled meanwhile
       if (source === 'webzjs') { eraseKey(); keyErasedAfterScan = true; } else keyErasedAfterScan = false;
 
-      let prices: PriceTable = {};
+      let prices: DailyPrices = {};
       if (source === 'sample') {
-        prices = SAMPLE_PRICES;
+        prices = await samplePrices();
       } else {
         const times = txs.map((x) => x.timestamp).filter((x): x is number => x != null);
         if (times.length) {
@@ -535,7 +535,7 @@ export function mountApp(root: HTMLElement) {
   let toolbarEl: HTMLElement | null = null;
 
   /** Report for the selected period. Balance column keeps the true running balance. */
-  function periodReport(d: Data): LedgerReport {
+  function periodReport(d: Data): PricedReport {
     const full = buildReport(d.txs, d.prices, d.overrides);
     if (!filter.from && !filter.to) return full;
     const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
@@ -549,8 +549,7 @@ export function mountApp(root: HTMLElement) {
     if (!data || !reportEl || !toolbarEl) return;
     const d = data;
     const report = periodReport(d);
-    const incomplete = new Set(d.txs.filter((x) => x.kind !== 'received' && x.feeZat == null).map((x) => x.txid));
-    const nIncomplete = report.rows.filter((r) => incomplete.has(r.txid)).length;
+    const nIncomplete = report.rows.filter(isIncomplete).length;
 
     if (!d.txs.length) {
       reportEl.replaceChildren(emptyState());
@@ -563,7 +562,7 @@ export function mountApp(root: HTMLElement) {
       toolbarEl,
       h('h2', {}, t('journal.title')),
       report.rows.length
-        ? ledgerTable(report, incomplete)
+        ? ledgerTable(report)
         : h('div', { class: 'card empty' }, h('p', {}, t('empty.period'))),
       months(report) ?? h('span', { hidden: true }),
     );
@@ -583,52 +582,56 @@ export function mountApp(root: HTMLElement) {
     const report = periodReport(d);
     const day = new Date().toISOString().slice(0, 10);
     const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.csv' : `zcash-ledger-${day}.csv`;
-    // BOM so Excel opens UTF-8 memos (Cyrillic, Kazakh) correctly.
-    download(name, `\uFEFF${toCsv(report, d.network)}`, 'text/csv;charset=utf-8');
+    // toCsv already starts with a BOM, so Excel opens UTF-8 memos (Cyrillic, Kazakh) correctly.
+    download(name, toCsv(report, d.network), 'text/csv;charset=utf-8');
     say(t('csv.done', { file: name }));
   }
 
-  function tiles(r: LedgerReport) {
+  function tiles(r: PricedReport) {
     const x = r.totals;
-    const tile = (label: Key, zec: number, usd: number | null, cls: string, sign = '') =>
+    const tile = (label: Key, zec: number, usd: number, kzt: number, cls: string, sign = '') =>
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        h('span', { class: 'usd' }, fmtUsd(usd)),
+        h('span', { class: 'fiat kzt' }, fmtKzt(kzt)),
+        h('span', { class: 'fiat' }, fmtUsd(usd)),
       );
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    const missing = Math.max(x.missingPrices, x.missingKztPrices);
     return h('div', { class: 'tiles' },
-      tile('income', x.incomeZec, x.incomeUsd, 'in', x.incomeZec ? '+' : ''),
-      tile('expenses', x.expenseZec, x.expenseUsd, 'out', x.expenseZec ? '−' : ''),
-      tile('fees', x.feesZec, x.feesUsd, 'fee', x.feesZec ? '−' : ''),
-      tile('net', x.netZec, Math.round((x.incomeUsd - x.expenseUsd - x.feesUsd) * 100) / 100, 'net'),
-      x.missingPrices ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', x.missingPrices) })) : null,
+      tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
+      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
+      tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
+      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
+      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
   }
 
-  function ledgerTable(r: LedgerReport, incomplete: Set<string>) {
+  function ledgerTable(r: PricedReport) {
     const cols: [Key, string][] = [
-      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.usd', 'num'], ['col.fee', 'num'],
-      ['col.memo', ''], ['col.pool', ''], ['col.txid', ''],
+      ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
+      ['col.memo', ''], ['col.txid', ''],
     ];
     const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k))));
     const body = h('tbody', {});
     // Newest first on screen; CSV keeps the ledger order (oldest first) and the running balance column.
-    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row, incomplete.has(row.txid)));
+    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row));
 
     const x = r.totals;
     const foot = h('tr', {},
       h('th', { scope: 'row', colspan: '2' }, t('total.row')),
       h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
-      h('td', { class: 'num' }, fmtUsd(Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
+      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeKzt - x.expenseKzt) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
       h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
-      h('td', { colspan: '3' }),
+      h('td', { colspan: '2' }),
     );
     return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': t('journal.title') },
       h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
   }
 
-  function ledgerRow(row: LedgerRow, feeUnknown: boolean) {
+  function ledgerRow(row: PricedRow) {
+    const feeUnknown = !row.feeKnown && row.category !== 'income';
     const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
       ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
         h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
@@ -648,15 +651,16 @@ export function mountApp(root: HTMLElement) {
       },
     }, icon('copy'));
 
-    return h('tr', { class: `cat-${row.category} st-${row.status}${feeUnknown ? ' incomplete' : ''}` },
+    return h('tr', { class: `cat-${row.category} st-${row.status}${isIncomplete(row) ? ' incomplete' : ''}` },
       h('td', { class: 'nowrap' }, row.date ? fmtDate(row.date) : h('span', { class: 'badge' }, t('row.pending'))),
-      h('td', {}, select),
+      h('td', {}, h('div', { class: 'type-cell' }, select,
+        h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
-      h('td', { class: 'num' }, row.amountUsd != null ? fmtUsd(row.amountUsd) : '—'),
+      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd)),
       h('td', { class: 'num mono muted' },
         feeUnknown ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeZec ? fmtZec(row.feeZec) : '—'),
-      h('td', { class: 'memo' }, memoCell(row.memo)),
-      h('td', { class: 'nowrap' }, poolName.includes('.') ? t(poolName as Key) : poolName),
+      h('td', { class: 'memo' }, memoCell(row.memo),
+        row.complete === false ? h('span', { class: 'badge warn' }, t('row.incomplete')) : null),
       h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
     );
   }
@@ -674,9 +678,9 @@ export function mountApp(root: HTMLElement) {
     return btn;
   }
 
-  function months(r: LedgerReport) {
+  function months(r: PricedReport) {
     if (!r.byMonth.length) return null;
-    const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeUsd', 'col.expenseZec', 'col.expenseUsd', 'col.feesZec'];
+    const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
     return h('section', { class: 'months', 'aria-labelledby': 'months-title' },
       h('h2', { id: 'months-title' }, t('months.title')),
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
@@ -685,9 +689,9 @@ export function mountApp(root: HTMLElement) {
           h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
             h('th', { scope: 'row' }, fmtMonth(m.month)),
             h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
-            h('td', { class: 'num' }, fmtUsd(m.incomeUsd)),
+            h('td', { class: 'num' }, fiatCell(m.incomeKzt, m.incomeUsd)),
             h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
-            h('td', { class: 'num' }, fmtUsd(m.expenseUsd)),
+            h('td', { class: 'num' }, fiatCell(m.expenseKzt, m.expenseUsd)),
             h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
           ))),
         ),
@@ -697,4 +701,36 @@ export function mountApp(root: HTMLElement) {
 
   setLang(getLang());
   render();
+}
+
+/** A row the accountant should double-check: the scanner could not read the full tx, or the fee is unknown. */
+function isIncomplete(row: PricedRow): boolean {
+  return row.complete === false || (!row.feeKnown && row.category !== 'income');
+}
+
+/** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
+function fiatCell(kzt: number | null, usd: number | null): HTMLElement {
+  if (kzt == null && usd == null) return h('span', {}, '—');
+  return h('span', { class: 'fiat-pair' },
+    h('span', {}, kzt != null ? fmtKzt(kzt) : '—'),
+    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
+}
+
+/**
+ * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
+ * of that day from the bundled price snapshot (same origin, so it works without internet access
+ * to third parties). Falls back to a round illustrative rate if the snapshot cannot be read.
+ */
+async function samplePrices(): Promise<DailyPrices> {
+  const usd: PriceTable = { ...SAMPLE_PRICES };
+  let real: DailyPrices = {};
+  try { real = await fetchDailyPrices(0, 0); } catch { /* fallback below */ }
+  const kzt: PriceTable = {};
+  for (const [day, price] of Object.entries(usd)) {
+    const rUsd = real[day];
+    const rKzt = real[KZT]?.[day];
+    const usdKzt = rUsd && rKzt ? rKzt / rUsd : 500;
+    kzt[day] = Math.round(price * usdKzt * 10_000) / 10_000;
+  }
+  return Object.assign(usd, { [KZT]: kzt });
 }

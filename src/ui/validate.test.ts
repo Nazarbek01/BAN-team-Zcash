@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { checkBirthday, checkKey, classifyError, estimateHeight, looksLikeSeed, scrub } from './validate';
-import { parseRawTxJson } from './import-file';
 
 const UFVK = `uview1${'q'.repeat(300)}`;
 const NOW = Date.UTC(2026, 11, 19) / 1000;
@@ -57,16 +56,5 @@ describe('errors', () => {
     const msg = scrub(`bad key ${UFVK} near ${'ab'.repeat(32)}`);
     expect(msg).not.toContain('uview1');
     expect(msg).not.toContain('abab');
-  });
-});
-
-describe('parseRawTxJson', () => {
-  const tx = { txid: 'aa', kind: 'received', amountZat: 5, feeZat: null, height: 1, timestamp: 2, memo: null, pool: 'orchard', status: 'confirmed' };
-  it('reads an array of RawTx', () => {
-    expect(parseRawTxJson(JSON.stringify([tx]))).toEqual([tx]);
-  });
-  it('names the bad row and field without echoing values', () => {
-    expect(() => parseRawTxJson(JSON.stringify([tx, { ...tx, amountZat: -1 }]))).toThrow('row 2, field "amountZat"');
-    expect(() => parseRawTxJson('{oops')).toThrow('not valid JSON');
   });
 });
