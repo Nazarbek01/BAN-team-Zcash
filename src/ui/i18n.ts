@@ -18,7 +18,7 @@ const en = {
   'lang.label': 'Interface language',
 
   'intro.title': 'Accountant-ready books from a Zcash viewing key',
-  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the KZT and USD value on the day. Export to CSV for your accountant.',
+  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the USD and KZT value on the day. Export to CSV for your accountant.',
 
   'key.label': 'Viewing key (UFVK)',
   'key.what': 'What is a UFVK?',
@@ -150,9 +150,9 @@ const en = {
   'col.type': 'Type',
   'col.amount': 'Amount, ZEC',
   'col.usd': 'Amount, USD',
-  'col.fiat': 'Amount, KZT / USD',
-  'col.incomeFiat': 'Income, KZT / USD',
-  'col.expenseFiat': 'Expenses, KZT / USD',
+  'col.fiat': 'Amount, USD / KZT',
+  'col.incomeFiat': 'Income, USD / KZT',
+  'col.expenseFiat': 'Expenses, USD / KZT',
   'col.fee': 'Fee, ZEC',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
