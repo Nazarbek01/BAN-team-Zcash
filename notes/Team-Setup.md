@@ -22,7 +22,7 @@
 5. Obsidian → **Открыть папку как хранилище** (Open folder as vault) → папка `notes` внутри `BAN-notes`.
 
 ## Автосинхронизация
-1. Настройки → Сторонние плагины (Community plugins) → включить.
+1. Настройки → Сторонние плагины (Community plugins) → выключи **Безопасный режим** (Restricted mode).
 2. Обзор (Browse) → найди **Git** (автор Vinzent) → Install → Enable.
 3. В настройках Git, раздел **Automatic**:
    - Auto commit-and-sync interval: `5`
