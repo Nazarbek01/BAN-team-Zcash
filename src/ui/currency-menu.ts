@@ -67,6 +67,14 @@ export function currencyMenu(
     current = i;
     items.forEach((li, j) => li.setAttribute('aria-selected', String(j === i)));
     value.replaceChildren(...face(options[i]));
+    const sym = value.querySelector('.cur-sym');
+    if (sym && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      sym.animate([
+        { transform: 'perspective(200px) rotateY(0deg)' },
+        { transform: 'perspective(200px) rotateY(90deg) scale(1.1)', offset: 0.5 },
+        { transform: 'perspective(200px) rotateY(360deg)' },
+      ], { duration: 600, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    }
     onPick(options[i].code);
   };
   function outside(e: Event) {

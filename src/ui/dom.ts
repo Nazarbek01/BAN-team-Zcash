@@ -70,10 +70,18 @@ export function downloadFx(button: HTMLButtonElement): HTMLButtonElement {
   button.classList.add('dl');
   button.prepend(h('span', { class: 'dl-icons', 'aria-hidden': 'true' }, icon('download'), icon('check')));
   let timer = 0;
+  button.append(h('span', { class: 'dl-bar', 'aria-hidden': 'true' }));
   button.addEventListener('click', () => {
-    button.classList.add('done');
     clearTimeout(timer);
-    timer = window.setTimeout(() => button.classList.remove('done'), 1600);
+    button.classList.remove('done', 'busy');
+    void button.offsetWidth;
+    if (reducedMotion()) { button.classList.add('done'); timer = window.setTimeout(() => button.classList.remove('done'), 1600); return; }
+    // Short progress sweep, then a check for a moment.
+    button.classList.add('busy');
+    timer = window.setTimeout(() => {
+      button.classList.replace('busy', 'done');
+      timer = window.setTimeout(() => button.classList.remove('done'), 1600);
+    }, 450);
   });
   return button;
 }

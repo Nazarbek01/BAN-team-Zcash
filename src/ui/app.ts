@@ -517,8 +517,39 @@ export function mountApp(root: HTMLElement) {
       from.max = to.value || maxDate;
       to.min = from.value || minDate;
     };
+    // Quick presets, counted back from the last day we can show (today or the last transaction).
+    const end = maxDate;
+    const [ey, em] = end.split('-').map(Number);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const qStart = Math.floor((em - 1) / 3) * 3 + 1;
+    const presets: [Key, string, string][] = [
+      ['preset.month', `${ey}-${pad(em)}-01`, end],
+      ['preset.quarter', `${ey}-${pad(qStart)}-01`, end],
+      ['preset.year', `${ey}-01-01`, end],
+      ['preset.all', '', ''],
+    ];
+    const chip = h('span', { class: 'range-chip', 'aria-live': 'polite' });
+    const presetBtns = presets.map(([key, a, b]) => {
+      const btn = h('button', { type: 'button', class: 'preset', 'aria-pressed': 'false' }, t(key));
+      btn.addEventListener('click', () => {
+        from.value = a && a < minDate ? minDate : a;
+        to.value = b;
+        onFilter();
+      });
+      return btn;
+    });
+    const markPreset = () => {
+      // Only the first matching preset lights up (quarter and year can clamp to the same range).
+      const hit = presets.findIndex(([, a, b]) => from.value === (a && a < minDate ? minDate : a) && to.value === b);
+      presetBtns.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === hit)));
+      chip.textContent = from.value || to.value
+        ? `${from.value ? fmtDate(from.value) : '…'} – ${to.value ? fmtDate(to.value) : '…'}`
+        : '';
+      chip.hidden = !chip.textContent;
+      if (!chip.hidden && !reducedMotion()) chip.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    };
     const onFilter = () => {
-      filter.from = from.value; filter.to = to.value; syncBounds(); paintReport();
+      filter.from = from.value; filter.to = to.value; syncBounds(); markPreset(); paintReport();
     };
     // A typed year like 231312 is accepted by the browser: pull it back into range, and keep "to" >= "from".
     from.addEventListener('change', () => {
@@ -532,6 +563,7 @@ export function mountApp(root: HTMLElement) {
       onFilter();
     });
     syncBounds();
+    markPreset();
 
     // Reset: the two dates fly into the button and turn into a bin for a moment.
     const resetBtn = h('button', { type: 'button', class: 'text reset' },
@@ -564,13 +596,14 @@ export function mountApp(root: HTMLElement) {
     // Toolbar (filter + CSV) is built once and inserted by paintReport, so date inputs keep focus.
     toolbarEl = h('div', { class: 'toolbar' },
       h('div', { class: 'tool period', role: 'group', 'aria-labelledby': 'f-period' },
-        h('span', { class: 'tool-label', id: 'f-period' }, t('filter.legend')),
+        h('span', { class: 'tool-label', id: 'f-period' }, t('filter.legend'), chip),
         h('div', { class: 'tool-row' },
           from,
           h('span', { class: 'dash', 'aria-hidden': 'true' }, '–'),
           to,
           resetBtn,
         ),
+        h('div', { class: 'presets', role: 'group', 'aria-label': t('preset.label') }, ...presetBtns),
       ),
       currencyPicker(),
       h('div', { class: 'tool export', role: 'group', 'aria-labelledby': 'f-export' },
@@ -593,6 +626,7 @@ export function mountApp(root: HTMLElement) {
     const menu = currencyMenu('f-currency', 'f-currency-label', options, getCurrency(), (code) => {
       setCurrency(code);
       paintReport();
+      countUp(reportEl);
     });
     return h('div', { class: 'tool currency' },
       h('span', { class: 'tool-label', id: 'f-currency-label' }, t('cur.label')),
@@ -687,7 +721,7 @@ export function mountApp(root: HTMLElement) {
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        h('span', { class: 'fiat local' }, fmtFiat(local, r.currency)),
+        h('span', { class: 'fiat local', 'data-v': String(local), 'data-cur': r.currency }, fmtFiat(local, r.currency)),
         r.currency === 'USD' ? null : h('span', { class: 'fiat' }, fmtUsd(usd)),
       );
     const cents = (n: number) => Math.round(n * 100) / 100;
@@ -896,4 +930,23 @@ function flyIntoBin(inputs: HTMLInputElement[], button: HTMLElement) {
   void button.offsetWidth; // restart the animation if clicked twice
   button.classList.add('binning');
   setTimeout(() => button.classList.remove('binning'), 1400);
+}
+
+/** Totals "recount" from zero after a currency change (≈0.7 s, eased). */
+function countUp(root: HTMLElement | null) {
+  if (!root || reducedMotion()) return;
+  const cells = [...root.querySelectorAll<HTMLElement>('.tile .fiat.local[data-v]')];
+  const start = performance.now();
+  const dur = 700;
+  const step = (now: number) => {
+    const k = Math.min(1, (now - start) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    for (const el of cells) {
+      const v = Number(el.dataset.v);
+      if (!Number.isFinite(v)) continue;
+      el.textContent = fmtFiat(k === 1 ? v : v * e, el.dataset.cur ?? 'USD');
+    }
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
