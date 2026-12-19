@@ -122,5 +122,13 @@ export function taxSheet(report: TaxReport, lang: keyof typeof headers, sample =
   });
   const formats: NumberFormat[] = ['int', 'int', 'text', 'text', 'int', 'money', 'money', 'money', 'money',
     'int', 'int', 'int', 'int', 'text', 'int'];
-  return { name: 'Tax summary', headers: names, formats, rows, widths: names.map((n) => Math.max(10, n.length + 2)) };
+  const sum = (pick: (p: TaxReport['periods'][number]) => number | null) =>
+    report.periods.some((p) => pick(p) == null) ? null : money(report.periods.reduce((n, p) => n + (pick(p) ?? 0), 0));
+  const total = [lang === 'en' ? 'Total' : 'Итого', null, null, null,
+    report.periods.reduce((n, p) => n + p.count, 0),
+    sum((p) => p.income), sum((p) => p.expenses), sum((p) => p.fees), sum((p) => p.net)];
+  return {
+    name: lang === 'en' ? 'Tax summary' : 'Налоговая сводка', headers: names, formats, rows, total,
+    widths: names.map((n) => Math.max(10, Math.min(24, n.length + 3))),
+  };
 }

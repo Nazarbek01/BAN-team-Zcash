@@ -1,5 +1,5 @@
 import type { Currency, LedgerReport, LedgerRow, Network } from '../types';
-import type { NumberFormat, Sheet } from './xlsx';
+import type { Cell, NumberFormat, Sheet } from './xlsx';
 import type { PricedRow } from './report';
 
 /** USD columns always; the chosen currency gets its own pair (price_eur, amount_eur...) unless it is USD. */
@@ -41,26 +41,52 @@ export function toCsv(report: LedgerReport & { currency?: Currency }, _network?:
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
+/** Words for the Excel export, in the page language. Missing keys fall back to CSV names. */
+export interface SheetLabels {
+  sheet?: string;
+  /** By CSV column name (price_fiat / amount_fiat for the chosen currency); "{cur}" becomes its code. */
+  headers?: Partial<Record<string, string>>;
+  /** By category / status value, plus "yes", "no", "total". */
+  values?: Partial<Record<string, string>>;
+}
+
+type Row = LedgerRow & Partial<PricedRow>;
+
 /**
- * Same columns as the CSV, as an Excel sheet: numbers stay numbers (8 decimals for ZEC),
- * text stays text. Opens in columns in any Excel locale, unlike a comma CSV.
+ * Same columns as the CSV, as an Excel sheet: real dates, numbers stay numbers (8 decimals
+ * for ZEC), headers and values in the page language, and a total row over confirmed rows.
+ * Opens in columns in any Excel locale, unlike a comma CSV.
  */
-export function ledgerSheet(report: LedgerReport & { currency?: Currency }): Sheet {
+export function ledgerSheet(report: LedgerReport & { currency?: Currency }, labels: SheetLabels = {}): Sheet {
   const currency = report.currency ?? 'USD';
-  const names = headers(currency);
-  const local: NumberFormat[] = currency === 'USD' ? [] : ['rate', 'money'];
-  const formats: NumberFormat[] = ['text', 'text', 'zec', 'zec', 'money', 'money', ...local,
-    'text', 'text', 'int', 'text', 'text', 'text', 'text'];
-  const widths = [12, 10, 14, 12, 11, 12, ...(currency === 'USD' ? [] : [13, 14]), 32, 66, 10, 10, 11, 10, 10];
-  const rows = report.rows.map((row: LedgerRow & Partial<PricedRow>) => [
-    row.date, row.category, round(row.amountZec, 8),
+  const fiat = currency !== 'USD';
+  const code = currency.toLowerCase();
+  const word = (v: string) => labels.values?.[v] ?? v;
+  const title = (n: string) => {
+    const key = fiat ? n.replace(`_${code}`, '_fiat') : n;
+    return (labels.headers?.[key] ?? n).replace('{cur}', currency);
+  };
+  const fiatFormats: NumberFormat[] = fiat ? ['rate', 'money'] : [];
+  const formats: NumberFormat[] = ['date', 'text', 'zec', 'zec', 'money', 'money', ...fiatFormats,
+    'wrap', 'text', 'int', 'text', 'text', 'text', 'text'];
+  const widths = [12, 20, 15, 13, 13, 14, ...(fiat ? [15, 15] : []), 40, 20, 11, 10, 13, 10, 12];
+  const rows = report.rows.map((row: Row) => [
+    row.date, word(row.category), round(row.amountZec, 8),
     row.feeKnown === false ? null : round(row.feeZec, 8),
     round(row.priceUsd, 2), round(row.amountUsd, 2),
-    ...(currency === 'USD' ? [] : [round(row.priceFiat, 4), round(row.amountFiat, 2)]),
-    row.memo, row.txid, row.height, row.pool, row.status, String(row.complete),
-    row.provisionalPrice ? 'true' : '',
+    ...(fiat ? [round(row.priceFiat, 4), round(row.amountFiat, 2)] : []),
+    row.memo, row.txid, row.height, row.pool, word(row.status), word(row.complete ? 'yes' : 'no'),
+    row.provisionalPrice ? word('yes') : '',
   ]);
-  return { name: 'Zcash Ledger', headers: names, formats, rows, widths };
+  const confirmed = report.rows.filter((r: Row) => r.status === 'confirmed') as Row[];
+  const sum = (pick: (r: Row) => number | null | undefined, digits: number) =>
+    round(confirmed.reduce((n, r) => n + (pick(r) ?? 0), 0), digits);
+  const total: Cell[] = [
+    word('total'), null, sum((r) => r.amountZec, 8), sum((r) => (r.feeKnown === false ? 0 : r.feeZec), 8),
+    null, sum((r) => r.amountUsd, 2), ...(fiat ? [null, sum((r) => r.amountFiat, 2)] : []),
+    null, null, null, null, null, null, null,
+  ];
+  return { name: labels.sheet ?? 'Zcash Ledger', headers: headers(currency).map(title), formats, rows, widths, total };
 }
 
 function round(n: number | null | undefined, digits: number): number | null {

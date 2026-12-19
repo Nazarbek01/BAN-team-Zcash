@@ -637,7 +637,17 @@ export function mountApp(root: HTMLElement) {
     const report = periodReport(d);
     const day = new Date().toISOString().slice(0, 10);
     const name = d.source === 'sample' ? 'zcash-ledger-SAMPLE.xlsx' : `zcash-ledger-${day}.xlsx`;
-    download(name, toXlsx(ledgerSheet(report)),
+    const headers = {
+      date: t('xl.date'), type: t('xl.type'), amount_zec: t('xl.amountZec'), fee_zec: t('xl.feeZec'),
+      price_usd: t('xl.priceUsd'), amount_usd: t('xl.amountUsd'), price_fiat: t('xl.priceFiat'),
+      amount_fiat: t('xl.amountFiat'), memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
+      pool: t('xl.pool'), status: t('xl.status'), complete: t('xl.complete'), price_provisional: t('xl.provisional'),
+    };
+    const values = {
+      income: t('income'), expense: t('expense'), transfer: t('transfer'), fee: t('fee'),
+      confirmed: t('xl.confirmed'), pending: t('xl.pending'), yes: t('xl.yes'), no: t('xl.no'), total: t('xl.total'),
+    };
+    download(name, toXlsx(ledgerSheet(report, { sheet: t('xl.sheet'), headers, values })),
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     say(t('xlsx.done', { file: name }));
   }

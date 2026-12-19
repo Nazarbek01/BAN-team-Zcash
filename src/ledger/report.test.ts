@@ -144,7 +144,7 @@ describe('csv', () => {
     expect(lines).toHaveLength(r.rows.length + 1);
     expect(lines[0]).toBe('date,type,amount_zec,fee_zec,price_usd,amount_usd,memo,txid,height,pool,status,complete,price_provisional');
     expect(toCsv(buildReport(SAMPLE_TXS, SAMPLE_PRICES, {}, 'EUR')).split('\r\n')[0]).toContain('amount_usd,price_eur,amount_eur,memo');
-    expect(lines[1]).toContain(',"Invoice #101 - logo design, Kazakh Coffee LLP",');
+    expect(lines[1]).toContain(',"Invoice #101 - logo design, Northwind Coffee",');
     expect(lines.at(-1)).toContain(',pending,');
   });
 

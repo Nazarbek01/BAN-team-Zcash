@@ -8,7 +8,8 @@
  */
 
 export type Cell = string | number | null | undefined;
-export type NumberFormat = 'text' | 'zec' | 'money' | 'rate' | 'int';
+/** 'date' takes "YYYY-MM-DD" text and writes a real Excel date; 'wrap' is text that wraps. */
+export type NumberFormat = 'text' | 'wrap' | 'zec' | 'money' | 'rate' | 'int' | 'date';
 
 export interface Sheet {
   name: string;
@@ -18,6 +19,8 @@ export interface Sheet {
   rows: Cell[][];
   /** Column widths in characters. */
   widths?: number[];
+  /** Bold last row, e.g. ["Total", null, 1.5, …]. */
+  total?: Cell[];
 }
 
 const enc = new TextEncoder();
@@ -103,48 +106,86 @@ function colName(i: number): string {
   return s;
 }
 
-// Style ids in styles.xml: 0 default, 1 bold header, 2 zec, 3 money, 4 rate, 5 int.
-const STYLE: Record<NumberFormat, number> = { text: 0, zec: 2, money: 3, rate: 4, int: 5 };
+// Style ids in styles.xml. Body: 0 text, 2 zec, 3 money, 4 rate, 5 int, 6 date, 7 wrap.
+// 1 header (bold, filled, bottom border). Total row: 8 text, 9 zec, 10 money, 11 int.
+const BODY: Record<NumberFormat, number> = { text: 0, wrap: 7, zec: 2, money: 3, rate: 4, int: 5, date: 6 };
+const TOTAL: Record<NumberFormat, number> = { text: 8, wrap: 8, zec: 9, money: 10, rate: 10, int: 11, date: 8 };
 
-function cell(ref: string, v: Cell, fmt: NumberFormat, header = false): string {
-  if (v == null || v === '') return '';
-  if (typeof v === 'number' && Number.isFinite(v) && fmt !== 'text' && !header) {
-    return `<c r="${ref}" s="${STYLE[fmt]}"><v>${v}</v></c>`;
+/** "2026-12-19" -> Excel serial day number (1900 date system). */
+export function excelDate(iso: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  return (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86_400_000;
+}
+
+function cell(ref: string, v: Cell, fmt: NumberFormat, row: 'header' | 'body' | 'total'): string {
+  const style = row === 'header' ? 1 : row === 'total' ? TOTAL[fmt] : BODY[fmt];
+  if (v == null || v === '') return row === 'body' ? '' : `<c r="${ref}" s="${style}"/>`;
+  if (row !== 'header' && fmt === 'date' && typeof v === 'string' && excelDate(v) != null) {
+    return `<c r="${ref}" s="${style}"><v>${excelDate(v)}</v></c>`;
   }
-  const s = header ? ' s="1"' : '';
-  return `<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${xmlText(String(v))}</t></is></c>`;
+  if (row !== 'header' && typeof v === 'number' && Number.isFinite(v) && fmt !== 'text' && fmt !== 'wrap') {
+    return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
+  }
+  return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xmlText(String(v))}</t></is></c>`;
 }
 
 function sheetXml(sheet: Sheet): string {
-  const rows = [sheet.headers, ...sheet.rows].map((r, ri) => {
-    const cells = r.map((v, ci) => cell(`${colName(ci)}${ri + 1}`, v, sheet.formats[ci] ?? 'text', ri === 0)).join('');
-    return `<row r="${ri + 1}">${cells}</row>`;
+  const all: [Cell[], 'header' | 'body' | 'total'][] = [
+    [sheet.headers, 'header'], ...sheet.rows.map((r): [Cell[], 'body'] => [r, 'body']),
+    ...(sheet.total ? [[sheet.total, 'total'] as [Cell[], 'total']] : []),
+  ];
+  const rows = all.map(([r, kind], ri) => {
+    const cells = r.map((v, ci) => cell(`${colName(ci)}${ri + 1}`, v, sheet.formats[ci] ?? 'text', kind)).join('');
+    const ht = kind === 'header' ? ' ht="30" customHeight="1"' : '';
+    return `<row r="${ri + 1}"${ht}>${cells}</row>`;
   }).join('');
   const cols = sheet.widths?.length
     ? `<cols>${sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
     : '';
+  const last = colName(sheet.headers.length - 1);
+  const filter = sheet.rows.length ? `<autoFilter ref="A1:${last}${sheet.rows.length + 1}"/>` : '';
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
     + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-    + `${cols}<sheetData>${rows}</sheetData></worksheet>`;
+    + `<sheetFormatPr defaultRowHeight="18"/>${cols}<sheetData>${rows}</sheetData>${filter}`
+    // Printing: landscape, all columns on one page width.
+    + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'
+    + '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
+
+const XF = (num: number, font: number, fill = 0, border = 0, align = '<alignment vertical="top"/>') =>
+  `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${align}</xf>`;
 
 const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
   + '<numFmts count="3"><numFmt numFmtId="164" formatCode="0.00000000"/>'
   + '<numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="#,##0.0000"/></numFmts>'
-  + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-  + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-  + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+  + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+  + '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+  + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+  + '<fill><patternFill patternType="solid"><fgColor rgb="FFF4B728"/><bgColor indexed="64"/></patternFill></fill>'
+  + '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills>'
+  + '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>'
+  + '<border><left/><right/><top/><bottom style="medium"><color rgb="FF111111"/></bottom><diagonal/></border>'
+  + '<border><left/><right/><top style="thin"><color rgb="FF111111"/></top><bottom/><diagonal/></border></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="6">'
-  + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-  + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-  + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-  + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-  + '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
-  + '<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+  + '<cellXfs count="12">'
+  + XF(0, 0)
+  + XF(0, 1, 2, 1, '<alignment vertical="center" wrapText="1"/>')
+  + XF(164, 0) + XF(165, 0) + XF(166, 0) + XF(1, 0) + XF(14, 0)
+  + XF(0, 0, 0, 0, '<alignment vertical="top" wrapText="1"/>')
+  + XF(0, 1, 3, 2) + XF(164, 1, 3, 2) + XF(165, 1, 3, 2) + XF(1, 1, 3, 2)
   + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+/** Excel expects the autofilter range as a hidden defined name too. */
+function filterName(sheet: Sheet, name: string): string {
+  if (!sheet.rows.length) return '';
+  const quoted = name.replace(/'/g, "''");
+  const ref = `'${quoted}'!$A$1:$${colName(sheet.headers.length - 1)}$${sheet.rows.length + 1}`;
+  return `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${ref}</definedName></definedNames>`;
+}
 
 export function toXlsx(sheet: Sheet): Uint8Array<ArrayBuffer> {
   const name = xmlText(sheet.name.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || 'Sheet1');
@@ -163,7 +204,7 @@ export function toXlsx(sheet: Sheet): Uint8Array<ArrayBuffer> {
       + '</Relationships>'],
     ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-      + `<sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      + `<sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets>${filterName(sheet, name)}</workbook>`],
     ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'

@@ -72,3 +72,18 @@ describe('xlsx writer', () => {
     expect(s.rows[0][5]).toBe(100);
   });
 });
+
+describe('xlsx dates and totals', () => {
+  it('writes ISO dates as Excel serial days and a bold total row', async () => {
+    const { excelDate } = await import('./xlsx');
+    expect(excelDate('1900-03-01')).toBe(61);
+    expect(excelDate('2026-12-19')).toBe(46375);
+    expect(excelDate('not a date')).toBeNull();
+    const sheet = unzip(toXlsx({
+      name: 'S', headers: ['d', 'n'], formats: ['date', 'money'], rows: [['2026-12-19', 1]], total: ['Total', 1],
+    })).get('xl/worksheets/sheet1.xml')!;
+    expect(sheet).toContain('<c r="A2" s="6"><v>46375</v></c>');
+    expect(sheet).toContain('<c r="B3" s="10"><v>1</v></c>');
+    expect(sheet).toContain('<autoFilter ref="A1:B2"/>');
+  });
+});
