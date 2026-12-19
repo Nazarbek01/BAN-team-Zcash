@@ -71,19 +71,19 @@ Overview article used to find them: [Snyk, top Claude skills for UI/UX](https://
 
 ## References and what each gave
 
-Honesty note: the build sandbox cannot open these sites in a browser and the Chrome
-connection failed, so **none were seen live as screenshots**. Pages marked "read" were
-fetched as text on 19 Dec 2026; the rest are from articles or memory.
+Seven sites were opened **live** in Chrome on 19 Dec 2026 and screenshotted (screenshots are
+kept in the team's project files, not in git, since they are other companies' pages).
 
-| Site | Seen how | Taken into the directions |
-|---|---|---|
-| [Wise](https://wise.com/) | read | The calculator spells out "you send / fee / recipient gets". Direction B now shows the same breakdown under the big amount: received, change (not income), NBK rate. |
-| [Mercury](https://mercury.com/) | read | Very short hero headline + one field + one primary button; big numbers with plain units. |
-| [Puzzle](https://puzzle.io/) | read | Accounting product: stat tiles (Cash, Burn, Runway) above the detail. Our tiles: Income, Expense, Fee, Net. |
-| [Ramp](https://ramp.com/), [Stripe](https://stripe.com/), [Revolut](https://www.revolut.com/) | article ([Blend](https://www.blendb2b.com/blog/best-fintech-website-examples)) | Show the real product UI in the hero instead of illustrations; generous white space; one accent colour reserved for actions. |
-| [Algorand](https://algorand.co/) | article (Blend) | Live chain numbers as proof; strict grid. Idea for later: show current block height while scanning. |
-| Stripe Press, Linear, Klim Type Foundry | memory | Type as the hero, one accent, exact grid. |
-| z.cash / Zashi (now [Zodl](https://zodl.com/zashi-is-becoming-zodl)) | memory | Zcash gold as the single recognisable accent. |
+| Site | Seen how | What we saw | Taken into the directions |
+|---|---|---|---|
+| [Zodl (ex-Zashi)](https://zodl.com/) | live | Zcash wallet: balance as a huge "ⓩ10.123" with the dollar value in a small chip under it; one purple accent. | ZEC amount big, fiat small and secondary, in every direction. The Zcash ecosystem itself uses this hierarchy, so judges will read it instantly. |
+| [Mercury](https://mercury.com/) | live | Huge centred grotesk headline on a dark gradient, one-line email field with the button inside it, quiet secondary button. | B: one short headline, one primary action, the second action visually quieter. |
+| [Ramp](https://ramp.com/) | live | Warm off-white, short centred headline, a single lime button, and a live ticker of counters with tabular figures along the bottom. | B: tabular figures everywhere; scan progress shown as live counters (blocks scanned, transactions found) instead of a percentage. |
+| [Wise](https://wise.com/) | live | Heavy condensed display in caps, lime green, the real calculator as the hero, "you send / fee / recipient gets". | B: the breakdown under the big amount (received, change is not income, NBK rate). We avoid all caps (typography skill). |
+| [Puzzle](https://puzzle.io/) | live | Accounting product: off-white, plain sans headline, a small mono "eyebrow" tag, one lavender accent. | Calm accounting tone; tiles Income, Expense, Fee, Net above the detail. |
+| [Linear](https://linear.app/) | live | Dark, the real product UI as the hero, small white pill buttons. | C: dark direction shows the actual ledger as the hero, not an illustration. |
+| [Stripe Press](https://stripe.press/) | live | Editorial serif italics in a moving title strip, mono labels in brackets, paper tone. | A: serif headings and a bookish feel for the ledger direction. |
+| [Stripe](https://stripe.com/), [Revolut](https://www.revolut.com/), [Algorand](https://algorand.co/) | article ([Blend](https://www.blendb2b.com/blog/best-fintech-website-examples)) | Not opened. | Show the real product in the hero; live chain numbers as proof. |
 
 The mockup HTML is `mockups/body.html` with one of `a.css`, `b.css`, `c.css`; fonts are not
 committed here, so it falls back to system fonts if opened directly.
