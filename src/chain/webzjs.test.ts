@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RawTx } from '../types';
-import { applyEnhanced } from './webzjs';
+import { applyEnhanced, chainError } from './webzjs';
+import { classifyError } from '../ui/validate';
 
 // Compact-scan view of a payment of 0.025 with 0.07498 change: looks like income.
 const compact: RawTx = {
@@ -22,5 +23,22 @@ describe('applyEnhanced', () => {
   });
   it('marks rows without enhancement as incomplete', () => {
     expect(applyEnhanced(compact, undefined)).toMatchObject({ kind: 'received', complete: false });
+  });
+});
+
+describe('chainError', () => {
+  const key = 'uviewtest1' + 'q'.repeat(80);
+  it('maps a bad key to a key error without echoing the key', () => {
+    const err = chainError('key', `Error attempting to decode key: ${key}`);
+    expect(classifyError(err.message)).toBe('key');
+    expect(err.message).not.toContain('uviewtest1q');
+  });
+  it('maps an unreachable server to a network error', () => {
+    expect(classifyError(chainError('tip', 'TypeError: Failed to fetch').message)).toBe('network');
+    expect(classifyError(chainError('sync', 'Error returned from GRPC server: transport error').message)).toBe('network');
+  });
+  it('keeps the original error as cause', () => {
+    const inner = new Error('boom');
+    expect(chainError('history', inner).cause).toBe(inner);
   });
 });
