@@ -20,11 +20,13 @@ brew install llvm   # если сборка ругается на clang/wasm32 (
 git clone https://github.com/Nazarbek01/BAN-team-Zcash.git
 cd BAN-team-Zcash
 git checkout claude/project-thread-nfppuo     # или main, когда смержим
+# Готовая сборка уже лежит в public/webzjs (PR 1). Пересобирать нужно, только если меняется патч.
 ./scripts/build-webzjs.sh
 ```
 
 Скрипт скачает форк red-dev-inc/WebZjs, наложит наш патч `webzjs/ledger.patch`
-(загрузка полных транзакций: memo, исходящие платежи, комиссии) и положит результат в
+(загрузка полных транзакций: memo, исходящие платежи, комиссии) поверх ветки
+`feat/nu7-portable-keys` (коммит 9ad0a58, поддержка NU7) и положит результат в
 `public/webzjs/`.
 
 ## 3. Проверить

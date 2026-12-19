@@ -6,6 +6,9 @@ payment) and export it to CSV. Everything runs in your browser: the key never le
 
 Built at **Zcash Build Weekend 2026** (track: Payments, Finance & Commerce).
 
+> **Команде:** скачайте [Obsidian](https://obsidian.md/download) и подключите заметки хакатона
+> (роли, статус, чеклист) по инструкции [Team-Setup](https://github.com/Nazarbek01/BAN-team-Zcash/blob/notes/notes/Team-Setup.md).
+
 > Live demo: _TODO link_ · Video: _TODO link_
 
 ---
@@ -55,9 +58,8 @@ accountant understands:
 
 | Party | Learns | Does not learn |
 |---|---|---|
-| This website (static files) | nothing: no backend, no analytics | key, addresses, amounts |
+| This website (static files) | nothing: no backend, no analytics. Prices come from a static file shipped with the site (`public/prices/zec-daily.json`), so no price service is contacted | key, addresses, amounts, dates |
 | lightwalletd server (`zjs.zec.rocks`) | your IP; which block range you scanned (≈ wallet birthday); **which txids are yours** (full-tx downloads) | key, amounts, memos, counterparties |
-| Price API (`min-api.cryptocompare.com`) | your IP and that someone asked for ZEC daily prices | anything about your transactions |
 | Your browser storage | cached prices, your manual category changes | the key (never stored) |
 | Anyone you give the CSV | full history with txids and amounts | |
 
@@ -113,7 +115,7 @@ Income **7.55 ZEC**, Expenses **2.35 ZEC**, Fees **0.0007 ZEC**, Net **5.1993 ZE
 - First scan of an old wallet is slow: enter a recent birthday height.
 - The wallet is kept in memory only; reloading the page rescans.
 - Fees are shown only for transactions this wallet paid.
-- USD price is the daily close (UTC) from CryptoCompare, not the exact moment of the tx.
+- Prices are daily closes (UTC) from a snapshot bundled with the site (ZEC/USD from Kraken, USD/KZT from the National Bank of Kazakhstan via Frankfurter), refreshed with `node src/ledger/update-prices.mjs` before deploy. Transactions after the snapshot date have no fiat value until it is refreshed.
 - _TODO: NU7 compatibility notes after testing on mainnet._
 
 ## 8. Demo links

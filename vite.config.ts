@@ -4,11 +4,13 @@ import { defineConfig, type Plugin } from 'vite';
 // the lightwalletd proxy and the price API. (Not in dev: Vite HMR needs websockets.)
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
+  // 'unsafe-eval': wasm_thread (inside WebZjs) calls js_sys::eval("self") to detect
+  // workers. connect-src below is what keeps the key from leaving the page.
+  "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'",
   "worker-src 'self' blob:",
   "style-src 'self'",
   "img-src 'self' data:",
-  "connect-src 'self' https://zjs.zec.rocks https://min-api.cryptocompare.com",
+  "connect-src 'self' https://zjs.zec.rocks",
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

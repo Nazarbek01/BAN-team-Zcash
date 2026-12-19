@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_PRICES, SAMPLE_TXS } from '../chain/mock';
 import type { RawTx } from '../types';
 import { csvField, toCsv } from './csv';
+import { KZT } from './prices';
 import { buildReport } from './report';
 
 const tx = (p: Partial<RawTx>): RawTx => ({
@@ -63,6 +64,70 @@ describe('buildReport', () => {
     const t = buildReport(SAMPLE_TXS, SAMPLE_PRICES).totals;
     expect(t).toMatchObject({ incomeZec: 7.55, expenseZec: 2.35, feesZec: 0.0007, netZec: 5.1993 });
   });
+
+  it('keeps a single zat after a large payment and an internal transfer fee', () => {
+    const large = 2_000_000_000_000_000;
+    const rows = [
+      tx({ amountZat: large }),
+      tx({ kind: 'sent', amountZat: large - 2 }),
+      tx({ kind: 'internal', amountZat: 1, feeZat: 1 }),
+    ];
+    const r = buildReport(rows, {});
+    expect(r.rows.at(-1)).toMatchObject({ balanceZec: 0.00000001, balanceDeltaZec: -0.00000001 });
+    expect(r.totals).toMatchObject({ netZec: 0.00000001, feesZec: 0.00000001, transfersCount: 1 });
+    expect(r.byMonth[0].feesZec).toBe(0.00000001);
+  });
+
+  it('counts internal fees only, preserving unknown fees and empty memos', () => {
+    const r = buildReport([
+      tx({ kind: 'internal', feeZat: null, memo: '' }),
+      tx({ kind: 'internal', feeZat: 10000, memo: null }),
+    ], {});
+    expect(r.rows.map((row) => row.memo)).toEqual(['', '']);
+    expect(r.rows[0]).toMatchObject({ feeZec: 0, feeKnown: false, amountZec: 0 });
+    expect(r.totals).toMatchObject({
+      incomeZec: 0, expenseZec: 0, feesZec: 0.0001, transfersCount: 2, missingPrices: 1,
+    });
+  });
+
+  it('handles empty and entirely expired histories', () => {
+    const empty = buildReport([], {});
+    expect(buildReport([tx({ status: 'expired', feeZat: 123 })], {})).toEqual(empty);
+    expect(empty.byMonth).toEqual([]);
+    expect(empty.totals.netZec).toBe(0);
+  });
+
+  it('includes pending payments last in totals but excludes undated rows from months', () => {
+    const input = [
+      tx({ txid: 'p', kind: 'sent', status: 'pending', timestamp: null, height: null }),
+      tx({ txid: 'c', amountZat: 2e8 }),
+    ];
+    const r = buildReport(input, {});
+    expect(input[0].txid).toBe('p');
+    expect(r.rows[1]).toMatchObject({ txid: 'p', balanceZec: 1 });
+    expect(r.totals.netZec).toBe(1);
+    expect(r.byMonth[0].expenseZec).toBe(0);
+  });
+
+  it('rounds positive and negative halves symmetrically and sums displayed values', () => {
+    const r = buildReport([tx({}), tx({ kind: 'sent' })], {
+      '2026-12-01': 1.005, [KZT]: { '2026-12-01': 502.505 },
+    });
+    expect(r.rows.map((row) => row.amountUsd)).toEqual([1.01, -1.01]);
+    expect(r.rows.map((row) => row.amountKzt)).toEqual([502.51, -502.51]);
+    expect(r.totals).toMatchObject({ incomeKzt: 502.51, expenseKzt: 502.51, missingKztPrices: 0 });
+  });
+
+  it('uses UTC boundaries, independent missing prices and separate KZT fees', () => {
+    const timestamp = Date.parse('2026-12-01T02:30:00+05:00') / 1000;
+    const r = buildReport([tx({ timestamp, kind: 'sent', feeZat: 1e4 }), tx({})], {
+      '2026-12-01': 5, [KZT]: { '2026-11-30': 100000 },
+    });
+    expect(r.rows[0]).toMatchObject({ date: '2026-11-30', amountUsd: null, amountKzt: -100000, feeKzt: 10 });
+    expect(r.rows[1]).toMatchObject({ amountUsd: 5, amountKzt: null });
+    expect(r.totals).toMatchObject({ missingKztPrices: 1, missingPrices: 1, feesKzt: 10 });
+    expect(r.byMonth[0]).toMatchObject({ month: '2026-11', expenseKzt: 100000, feesKzt: 10 });
+  });
 });
 
 describe('csv', () => {
@@ -77,6 +142,28 @@ describe('csv', () => {
     const r = buildReport(SAMPLE_TXS, SAMPLE_PRICES);
     const lines = toCsv(r, 'main').trim().split('\r\n');
     expect(lines).toHaveLength(r.rows.length + 1);
-    expect(lines[0]).toContain('Memo / purpose');
+    expect(lines[0]).toBe('date,type,amount_zec,fee_zec,price_usd,amount_usd,price_kzt,amount_kzt,memo,txid,height,pool,status,complete');
+    expect(lines[1]).toContain(',"Invoice #101 - logo design, Kazakh Coffee LLP",');
+    expect(lines.at(-1)).toContain(',pending,');
+  });
+
+  it('writes UTF-8 BOM once, signed amounts, optional completeness, and escaped Unicode text', () => {
+    const r = buildReport([{
+      ...tx({ kind: 'sent', amountZat: 5e7, feeZat: 1, memo: 'Төлем, "A"\r\nB' }), complete: false,
+    }], { '2026-12-01': 2, [KZT]: { '2026-12-01': 987.6543 } });
+    const csv = toCsv(r);
+    expect([...new TextEncoder().encode(csv).slice(0, 4)]).toEqual([239, 187, 191, 100]);
+    expect(csv).toContain('\r\n2026-12-01,expense,-0.50000000,0.00000001,2.00,-1.00,987.6543,-493.83,"Төлем, ""A""\r\nB",aa,1,orchard,confirmed,false\r\n');
+  });
+
+  it('leaves unknown fees, prices and completeness blank and preserves known zero', () => {
+    const csv = toCsv(buildReport([tx({}), { ...tx({ feeZat: 0 }), complete: true }], {}));
+    expect(csv).toContain('income,1.00000000,,,,,,,aa,1,orchard,confirmed,\r\n');
+    expect(csv).toContain('income,1.00000000,0.00000000,,,,,,aa,1,orchard,confirmed,true\r\n');
+  });
+
+  it.each(['=1+2', '+5', '-5', '@SUM(A1)', '  =1', '\t@cmd'])('treats memo %j as text', (memo) => {
+    const csv = toCsv(buildReport([tx({ memo })], {}));
+    expect(csv).toContain(`,'${memo},aa,`);
   });
 });

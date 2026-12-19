@@ -7,11 +7,13 @@
 #   rustup toolchain install nightly-2025-06-15 --component rust-src --target wasm32-unknown-unknown
 #   cargo install wasm-pack
 #
-# Upstream: red-dev-inc/WebZjs (maintained fork of ChainSafe/WebZjs with NU6.3 / Ironwood).
+# Upstream: red-dev-inc/WebZjs (maintained fork of ChainSafe/WebZjs with NU6.3 / Ironwood / NU7).
 set -euo pipefail
 
 REPO=https://github.com/red-dev-inc/WebZjs.git
-COMMIT=317d790f4a3af9da08f191c17e7c1b4269417ab4   # 2026-10-29
+# Branch feat/nu7-portable-keys, 2026-11-12. NU7 is live (mainnet 3,543,405, testnet 4,465,026);
+# main (317d790, librustzcash 0a2c6d1a) has no NU7 activation height and cannot parse NU7 blocks/txs.
+COMMIT=9ad0a589f65e767c34334a2992c76bd9c07c2e68
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WEBZJS_WORKDIR:-$ROOT/.webzjs-build}"
 
