@@ -5,7 +5,7 @@ import { estimateHeight, MIN_BIRTHDAY } from './validate';
 
 /**
  * "How do I find it?" for the wallet birthday: three ways, each with a drawn screen so people
- * know what to look for. The drawings are generic mock-ups (no wallet logos), built with DOM only.
+ * know what to look for: real Zodl screenshots, and a drawing for the recovery screen so no words are shown.
  */
 export function birthdayHelp(network: () => Network, onPick: (height: number) => void): HTMLDetailsElement {
   // ---- Way 1: the wallet app ----
@@ -13,11 +13,11 @@ export function birthdayHelp(network: () => Network, onPick: (height: number) =>
     h('div', { class: 'mock phone', 'aria-hidden': 'true' },
       h('div', { class: 'mock-bar' }, h('span', { class: 'mock-dot' }), h('span', { class: 'mock-dot' })),
       h('div', { class: 'mock-title' }, title), ...rows);
-  const row = (text: string) => h('div', { class: 'mock-row hit' }, text, h('span', { class: 'mock-chev' }, '›'));
-  // Other menu items are drawn as plain bars: we only name what the person has to tap.
-  const bar = () => h('div', { class: 'mock-row ghost' });
+  // Real screenshots (Zodl 3.23.0, status bar and history cropped); the gold frame marks the tap.
+  const shot = (name: string, alt: string, w: number, ht: number) =>
+    h('img', { class: 'shot', src: `/help/${name}.jpg`, alt, width: String(w), height: String(ht), loading: 'lazy', decoding: 'async' });
   const words = h('div', { class: 'mock-words' },
-    ...Array.from({ length: 12 }, (_, i) => h('span', {}, `${i + 1}. ••••`)));
+    ...Array.from({ length: 12 }, () => h('span', {}, '••••')));
   const wallet = h('li', { class: 'bh-step' },
     h('h4', {}, t('bh.wallet.title')),
     h('ol', { class: 'bh-sub' },
@@ -25,8 +25,9 @@ export function birthdayHelp(network: () => Network, onPick: (height: number) =>
       h('li', {}, t('bh.wallet.s2')),
       h('li', {}, t('bh.wallet.s3'))),
     h('div', { class: 'mock-strip' },
-      phone(t('bh.mock.menu'), bar(), row(t('bh.mock.more')), bar()),
-      phone(t('bh.mock.more'), bar(), bar(), row(t('bh.mock.advanced'))),
+      shot('zodl-1-menu', t('bh.shot.menu'), 480, 380),
+      shot('zodl-2-settings', t('bh.shot.settings'), 480, 733),
+      shot('zodl-3-advanced', t('bh.shot.advanced'), 480, 661),
       phone(t('bh.mock.phrase'), words,
         h('div', { class: 'mock-bday hit' }, h('small', {}, t('bh.mock.bdayLabel')), h('b', {}, fmtInt(3_543_210))))),
     h('p', { class: 'bh-warn' }, t('bh.wallet.warn')));

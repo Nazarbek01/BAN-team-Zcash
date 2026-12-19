@@ -553,3 +553,8 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
 .bh-date input { min-height: 44px; padding: 0 12px; border: 1px solid var(--muted); border-radius: 8px; font: inherit; font-size: 16px; background: var(--card); }
 .bh-date input:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 1px; }
 .bh, .bh-body, .bh-steps, .bh-step { min-width: 0; }
+.shot { flex: 1 1 0; min-width: 136px; max-width: 200px; height: auto; border-radius: 14px; border: 2px solid #c5ced8; align-self: flex-start; background: #221f20; }
+/* Three screenshots + the drawn recovery screen; they wrap onto a new row instead of scrolling. */
+.mock-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); align-items: start; overflow: visible; }
+.mock-strip > .shot, .mock-strip > .mock.phone { max-width: none; min-width: 0; width: 100%; }
+.mock-words { grid-template-columns: repeat(3, 1fr); font-size: 12px; letter-spacing: -1px; }
