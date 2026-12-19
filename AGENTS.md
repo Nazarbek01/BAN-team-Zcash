@@ -13,8 +13,8 @@ CSV export. **The key must never leave the browser.**
 | Module | Files | Notes |
 |---|---|---|
 | Contracts (shared) | `src/types.ts` | Do not change without team agreement in chat. |
-| Chain | `src/chain/**`, `webzjs/ledger.patch`, `scripts/build-webzjs.sh`, `public/webzjs/` | Produces `RawTx[]` via the `Scanner` interface. |
-| Ledger | `src/ledger/**` | Pure functions + Vitest tests. No DOM, no network except `prices.ts`. |
+| Chain | `src/chain/**` (except `import.ts`, owned by Ledger: Plan B), `webzjs/ledger.patch`, `scripts/build-webzjs.sh`, `public/webzjs/` | Produces `RawTx[]` via the `Scanner` interface. |
+| Ledger | `src/ledger/**`, `src/chain/import.ts`, `public/prices/` | Pure functions + Vitest tests. No DOM, no network except `prices.ts`. |
 | UI | `index.html`, `src/main.ts`, `src/ui/**`, `src/style.css`, `public/favicon.svg` | Uses `getScanner()` and `buildReport()`. |
 | Docs/deploy | `README.md`, `docs/**`, `netlify.toml`, `vite.config.ts` | |
 
@@ -41,6 +41,9 @@ npm run build      # typecheck + production build into dist/
 
 ## Contract cheat-sheet (src/types.ts)
 - `RawTx.amountZat` is always >= 0 and excludes the fee and the change.
+- Chain derives `kind` and `amountZat` from raw note sums in our WebZjs patch (external
+  received, change, spent notes, outputs to others, fee), never from WebZjs `tx_type`/`value`
+  (that value ignores spent inputs). See PLAN.md §4 and §6.
 - `kind`: `received` (income), `sent` (expense), `internal` (moved to itself: shielding,
   pool migration, change-only). `feeZat` is set only when this wallet paid it.
 - `buildReport(txs, prices, overrides)` sorts oldest first, drops expired txs, computes a
