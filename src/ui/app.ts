@@ -10,7 +10,7 @@ import type { Grouping } from '../ledger/tax';
 import type {
   Category, Currency, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
-import { download, h, icon } from './dom';
+import { download, downloadFx, h, icon, reducedMotion } from './dom';
 import { currencyMenu } from './currency-menu';
 import {
   fmtDate, fmtFiat, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
@@ -538,11 +538,11 @@ export function mountApp(root: HTMLElement) {
       h('span', { class: 'reset-label' }, t('filter.reset')), icon('trash'));
     resetBtn.addEventListener('click', () => {
       const values = [from, to].filter((i) => i.value);
-      const animate = values.length > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const animate = values.length > 0 && !reducedMotion();
       if (animate) flyIntoBin(values, resetBtn);
       from.value = to.value = '';
       // Repaint after the dates land, so the table does not jump while they fly.
-      if (animate) setTimeout(onFilter, 520); else onFilter();
+      if (animate) setTimeout(onFilter, 860); else onFilter();
     });
 
     reportEl = h('div', { class: 'report' });
@@ -576,8 +576,8 @@ export function mountApp(root: HTMLElement) {
       h('div', { class: 'tool export', role: 'group', 'aria-labelledby': 'f-export' },
         h('span', { class: 'tool-label', id: 'f-export' }, t('export.label')),
         h('div', { class: 'tool-row' },
-          h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button')),
-          h('button', { type: 'button', class: 'primary', onclick: () => exportXlsx(d) }, t('xlsx.button')),
+          downloadFx(h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button'))),
+          downloadFx(h('button', { type: 'button', class: 'primary', onclick: () => exportXlsx(d) }, t('xlsx.button'))),
         ),
         h('p', { class: 'hint' }, t('csv.warn')),
       ),
@@ -883,14 +883,17 @@ function flyIntoBin(inputs: HTMLInputElement[], button: HTMLElement) {
     const g = ghost.getBoundingClientRect();
     const dx = tx - (g.left + g.width / 2);
     const dy = ty - (g.top + g.height / 2);
+    // A soft arc: lift a little, glide over, shrink into a dot at the button.
     ghost.animate([
-      { transform: 'translate(0, -50%) scale(1)', opacity: 1, borderRadius: '8px' },
-      { transform: `translate(${dx * 0.6}px, calc(-50% + ${dy * 0.6 - 18}px)) scale(0.5)`, opacity: 1, offset: 0.6 },
-      { transform: `translate(${dx}px, calc(-50% + ${dy}px)) scale(0.08)`, opacity: 0.2, borderRadius: '50%' },
-    ], { duration: 520, easing: 'cubic-bezier(.5,0,.3,1)' }).finished.finally(() => ghost.remove());
+      { transform: 'translate(0, -50%) scale(1)', opacity: 0, borderRadius: '8px', offset: 0 },
+      { transform: 'translate(0, calc(-50% - 6px)) scale(1.04)', opacity: 1, offset: 0.12 },
+      { transform: `translate(${dx * 0.45}px, calc(-50% + ${dy * 0.45 - 22}px)) scale(0.72)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx * 0.85}px, calc(-50% + ${dy * 0.85 - 8}px)) scale(0.3)`, opacity: 0.9, borderRadius: '50%', offset: 0.82 },
+      { transform: `translate(${dx}px, calc(-50% + ${dy}px)) scale(0.08)`, opacity: 0, borderRadius: '50%', offset: 1 },
+    ], { duration: 820, easing: 'cubic-bezier(.33,0,.2,1)', fill: 'forwards' }).finished.finally(() => ghost.remove());
   }
   button.classList.remove('binning');
   void button.offsetWidth; // restart the animation if clicked twice
   button.classList.add('binning');
-  setTimeout(() => button.classList.remove('binning'), 1100);
+  setTimeout(() => button.classList.remove('binning'), 1400);
 }

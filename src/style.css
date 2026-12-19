@@ -134,7 +134,12 @@ button.primary, button.secondary, button.danger {
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--gold); }
 button.secondary:hover, button.danger:hover { background: var(--press); }
 button.danger { border-color: var(--out); color: var(--out); min-height: 40px; padding: 4px 16px; font-size: 14px; }
-button.primary:active, button.secondary:active, button.danger:active { transform: translateY(1px); }
+button.primary, button.secondary, button.danger {
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s, background-color .18s, border-color .18s;
+}
+button.primary:hover, button.secondary:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(16, 24, 40, .14); }
+button.primary:hover { background: #1c2a38; }
+button.primary:active, button.secondary:active, button.danger:active { transform: translateY(1px) scale(.98); box-shadow: none; transition-duration: .06s; }
 button.secondary:active, button.danger:active { background: var(--line); }
 button.text {
   min-height: var(--control); padding: 0 4px; border: 0; background: transparent; color: var(--gold-deep);
@@ -206,15 +211,25 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
 .reset { position: relative; white-space: nowrap; flex: none; }
 .reset .icon { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-  opacity: 0; transform: scale(0.4); transition: opacity .18s, transform .18s; }
-.reset-label { display: inline-block; transition: opacity .18s, transform .18s; }
+  opacity: 0; transform: scale(0.4); transition: opacity .28s cubic-bezier(.2,.8,.2,1), transform .28s cubic-bezier(.2,.8,.2,1); }
+.reset-label { display: inline-block; transition: opacity .28s cubic-bezier(.2,.8,.2,1), transform .28s cubic-bezier(.2,.8,.2,1); }
 .reset.binning .reset-label { opacity: 0; transform: scale(0.6); }
-.reset.binning .icon { opacity: 1; transform: scale(1); animation: bin-gulp .3s .45s ease-out; }
+.reset.binning .icon { opacity: 1; transform: scale(1); animation: bin-gulp .42s .7s cubic-bezier(.3,.7,.2,1); }
 @keyframes bin-gulp { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-8deg); } 70% { transform: scale(0.95) rotate(4deg); } }
-.date-ghost { position: fixed; z-index: 50; pointer-events: none; padding: 4px 10px; border-radius: 8px;
+.date-ghost { will-change: transform, opacity; position: fixed; z-index: 50; pointer-events: none; padding: 4px 10px; border-radius: 8px;
   background: var(--ink); color: var(--gold); font: 600 14px/1.2 var(--sans); white-space: nowrap;
   transform: translate(0, -50%); }
 .currency { max-width: 280px; }
+/* Download buttons: arrow nudges on hover, becomes a check after the click. */
+.dl { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.dl-icons { position: relative; width: 18px; height: 18px; flex: none; }
+.dl-icons .icon { position: absolute; inset: 0; width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s cubic-bezier(.3,.7,.2,1), opacity .2s; }
+.dl-icons .icon:last-child { opacity: 0; transform: scale(.5); }
+.dl:hover .dl-icons .icon:first-child { transform: translateY(2px); }
+.dl.done .dl-icons .icon:first-child { opacity: 0; transform: translateY(8px); }
+.dl.done .dl-icons .icon:last-child { opacity: 1; transform: scale(1); }
+
 /* Currency picker: button + listbox card (src/ui/currency-menu.ts). */
 .cur-menu { position: relative; }
 .cur-button {
@@ -307,12 +322,18 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 .tax-heading .hint { margin-top: 4px; }
 .tax-footer, .tax .notice { margin-top: 12px; }
 .tax-footer .hint { flex: 1 1 360px; }
-.tax-switch { display: inline-flex; gap: 4px; }
+.tax-switch { display: inline-flex; gap: 4px; position: relative; padding: 4px; background: var(--press); border-radius: calc(var(--radius-s) + 4px); }
+.seg-plate { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: var(--radius-s);
+  background: var(--card); border: 1px solid var(--ink); box-shadow: 0 2px 6px rgba(16, 24, 40, .08); pointer-events: none; }
+.tax-switch.ready .seg-plate { transition: transform .26s cubic-bezier(.3,.7,.2,1), width .26s cubic-bezier(.3,.7,.2,1); }
+.tax-switch button { position: relative; z-index: 1; }
+.tax-switch.ready [aria-pressed="true"] { border-color: transparent; background: transparent; }
 .tax-switch button {
   font: 600 14px var(--sans); border: 1px solid transparent; border-radius: var(--radius-s);
   min-height: var(--control); padding: 0 12px; background: transparent; color: var(--ink-2); cursor: pointer;
 }
-.tax-switch button:hover { background: var(--press); }
+.tax-switch button { transition: color .2s; }
+.tax-switch button:hover { color: var(--ink); }
 .tax-switch [aria-pressed="true"] { border-color: var(--ink); background: var(--card); color: var(--ink); }
 .tax td:last-child { font-weight: 600; background: var(--hover); }
 .tax .badge { display: block; width: max-content; margin: 4px 0; }
@@ -407,6 +428,8 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
+  .reset.binning .icon { animation: none; }
+  button.primary:hover, button.secondary:hover, button:active { transform: none !important; }
   .bar.indeterminate .bar-fill { animation: none; width: 100%; opacity: 0.4; }
 }
 

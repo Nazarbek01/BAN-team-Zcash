@@ -29,6 +29,8 @@ const ICONS = {
   eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
   eyeOff: ['M3 3l18 18', 'M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2', 'M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6'],
   warn: ['M12 3l10 18H2z', 'M12 10v5', 'M12 18v.01'],
+  download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  check: ['M5 12.5l4.5 4.5L19 7'],
   trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 13h10l1-13', 'M9 7V4h6v3'],
 } as const;
 
@@ -56,4 +58,22 @@ export function download(filename: string, content: string | Uint8Array<ArrayBuf
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Download button feedback: an arrow that nudges down on hover and turns into a check for a
+ * moment after the click. The label stays, so the button never changes width.
+ */
+export function downloadFx(button: HTMLButtonElement): HTMLButtonElement {
+  button.classList.add('dl');
+  button.prepend(h('span', { class: 'dl-icons', 'aria-hidden': 'true' }, icon('download'), icon('check')));
+  let timer = 0;
+  button.addEventListener('click', () => {
+    button.classList.add('done');
+    clearTimeout(timer);
+    timer = window.setTimeout(() => button.classList.remove('done'), 1600);
+  });
+  return button;
 }
