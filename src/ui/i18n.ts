@@ -134,6 +134,7 @@ const en = {
   'transfer.short': 'Internal',
   'net': 'Net',
   'totals.missing': 'USD or {cur} rate missing for {n}. Each currency total includes only rows with a known rate.',
+  'totals.missingUsd': 'USD rate missing for {n}. The USD total includes only rows with a known rate.',
   'totals.incomplete': 'Unknown fees ({n}). Check the marked payments against your wallet.',
   'totals.transfers': 'Internal transfers (change, shielding): {n}, not counted as income or expense.',
 
@@ -343,6 +344,7 @@ const ru: Dict = {
   'transfer.short': 'Внутренний',
   'net': 'Итого',
   'totals.missing': 'Не хватает курса USD или {cur} ({n}). В итоги по каждой валюте вошли только операции с известным курсом.',
+  'totals.missingUsd': 'Не хватает курса USD ({n}). В итог в USD вошли только операции с известным курсом.',
   'totals.incomplete': 'Комиссия неизвестна ({n}). Сверьте отмеченные операции с кошельком.',
   'totals.transfers': 'Внутренние переводы (сдача, shielding): {n}, не считаются доходом или расходом.',
 

@@ -11,6 +11,7 @@ import type {
   Category, Currency, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
 import { download, h, icon } from './dom';
+import { currencyMenu } from './currency-menu';
 import {
   fmtDate, fmtFiat, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
@@ -504,11 +505,33 @@ export function mountApp(root: HTMLElement) {
         : t('res.source.webzjs', { net: t(d.network === 'main' ? 'net.main' : 'net.test') });
     forgetBtn = h('button', { type: 'button', class: 'danger', onclick: forget, hidden: !keyPresent() }, t('forget.button'));
 
-    const from = h('input', { id: 'f-from', type: 'date', value: filter.from, 'aria-label': t('filter.from') });
-    const to = h('input', { id: 'f-to', type: 'date', value: filter.to, 'aria-label': t('filter.to') });
-    const onFilter = () => { filter.from = from.value; filter.to = to.value; paintReport(); };
-    from.addEventListener('change', onFilter);
-    to.addEventListener('change', onFilter);
+    // Dates can only fall between the first transaction (or Zcash launch) and today.
+    const dates = d.txs.filter((x) => x.timestamp != null).map((x) => utcDate(x.timestamp as number)).sort();
+    const today = new Date().toISOString().slice(0, 10);
+    const minDate = dates[0] ?? ZCASH_LAUNCH;
+    const maxDate = dates.length && dates[dates.length - 1] > today ? dates[dates.length - 1] : today;
+    const from = h('input', { id: 'f-from', type: 'date', value: filter.from, min: minDate, max: maxDate, 'aria-label': t('filter.from') });
+    const to = h('input', { id: 'f-to', type: 'date', value: filter.to, min: minDate, max: maxDate, 'aria-label': t('filter.to') });
+    const clamp = (v: string) => (!v ? '' : v < minDate ? minDate : v > maxDate ? maxDate : v);
+    const syncBounds = () => {
+      from.max = to.value || maxDate;
+      to.min = from.value || minDate;
+    };
+    const onFilter = () => {
+      filter.from = from.value; filter.to = to.value; syncBounds(); paintReport();
+    };
+    // A typed year like 231312 is accepted by the browser: pull it back into range, and keep "to" >= "from".
+    from.addEventListener('change', () => {
+      from.value = clamp(from.value);
+      if (from.value && to.value && from.value > to.value) to.value = from.value;
+      onFilter();
+    });
+    to.addEventListener('change', () => {
+      to.value = clamp(to.value);
+      if (from.value && to.value && to.value < from.value) from.value = to.value;
+      onFilter();
+    });
+    syncBounds();
 
     // Reset: the two dates fly into the button and turn into a bin for a moment.
     const resetBtn = h('button', { type: 'button', class: 'text reset' },
@@ -566,17 +589,14 @@ export function mountApp(root: HTMLElement) {
   let toolbarEl: HTMLElement | null = null;
 
   function currencyPicker() {
-    const select = h('select', { id: 'f-currency' },
-      ...CURRENCIES.map((code) => h('option', { value: code, selected: code === getCurrency() }, currencyName(code))));
-    select.addEventListener('change', () => {
-      const code = CURRENCIES.find((c) => c === select.value);
-      if (!code) return;
+    const options = CURRENCIES.map((code) => ({ code, symbol: currencySymbol(code), name: currencyTitle(code) }));
+    const menu = currencyMenu('f-currency', 'f-currency-label', options, getCurrency(), (code) => {
       setCurrency(code);
       paintReport();
     });
     return h('div', { class: 'tool currency' },
-      h('label', { class: 'tool-label', for: 'f-currency' }, t('cur.label')),
-      h('div', { class: 'tool-row' }, select),
+      h('span', { class: 'tool-label', id: 'f-currency-label' }, t('cur.label')),
+      h('div', { class: 'tool-row' }, menu),
       h('p', { class: 'hint' }, t('cur.hint')));
   }
 
@@ -679,7 +699,7 @@ export function mountApp(root: HTMLElement) {
       tile('expenses', x.expenseZec, x.expenseUsd, x.expenseFiat, 'out', x.expenseZec ? '−' : ''),
       tile('fees', x.feesZec, x.feesUsd, x.feesFiat, 'fee', x.feesZec ? '−' : ''),
       tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeFiat - x.expenseFiat - x.feesFiat), 'net'),
-      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing), cur: r.currency })) : null,
+      missing ? h('p', { class: 'hint span' }, t(r.currency === 'USD' ? 'totals.missingUsd' : 'totals.missing', { n: plural('tx', missing), cur: r.currency })) : null,
       provisional ? h('p', { class: 'hint span' }, t('price.provisionalNote', { n: plural('tx', provisional) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
@@ -803,10 +823,22 @@ function fiatLabel(currency: Currency): string {
 }
 
 /** "EUR · Euro" in the page language, falling back to the bare code. */
-function currencyName(code: Currency): string {
+/** "Euro" / "Евро" in the page language, falling back to the bare code. */
+function currencyTitle(code: Currency): string {
   try {
     const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
-    return name && name !== code ? `${code} · ${name}` : code;
+    return name && name !== code ? name[0].toUpperCase() + name.slice(1) : code;
+  } catch {
+    return code;
+  }
+}
+
+/** "$", "€", "₸", "R$"… (narrow symbol, so it fits a small badge). */
+function currencySymbol(code: Currency): string {
+  try {
+    const part = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0).find((p) => p.type === 'currency');
+    return part?.value ?? code;
   } catch {
     return code;
   }
@@ -836,6 +868,8 @@ async function samplePrices(): Promise<DailyPrices> {
 }
 
 /** Short animation for "Reset period": each date shrinks into a dot that lands on the button, which shows a bin. */
+const ZCASH_LAUNCH = '2016-10-28';
+
 function flyIntoBin(inputs: HTMLInputElement[], button: HTMLElement) {
   const target = button.getBoundingClientRect();
   const tx = target.left + target.width / 2;

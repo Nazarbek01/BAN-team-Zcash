@@ -203,7 +203,7 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
 .tool .hint { margin: 0; font-size: 13px; line-height: 18px; }
 .period input { width: 160px; }
 .period .dash { color: var(--ink-2); }
-.reset { position: relative; }
+.reset { position: relative; white-space: nowrap; flex: none; }
 .reset .icon { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
   opacity: 0; transform: scale(0.4); transition: opacity .18s, transform .18s; }
@@ -215,14 +215,34 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
   background: var(--ink); color: var(--gold); font: 600 14px/1.2 var(--sans); white-space: nowrap;
   transform: translate(0, -50%); }
 .currency { max-width: 280px; }
-.currency select {
-  height: var(--control); padding: 0 44px 0 12px; min-width: 220px; color: inherit;
-  border: 1px solid var(--muted); border-radius: var(--radius-s);
-  appearance: none; -webkit-appearance: none;
-  /* Chevron drawn by us, so it sits 16px from the edge like the calendar icons in date fields. */
+/* Currency picker: button + listbox card (src/ui/currency-menu.ts). */
+.cur-menu { position: relative; }
+.cur-button {
+  display: flex; align-items: center; width: 280px; max-width: 100%; height: var(--control);
+  padding: 0 44px 0 10px; border: 1px solid var(--muted); border-radius: var(--radius-s); cursor: pointer;
+  color: var(--ink); text-align: left; font: 400 16px/1.2 var(--sans);
   background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 16px center;
 }
-.currency select:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 1px; }
+.cur-button[aria-expanded="true"] { border-color: var(--ink); }
+.cur-button:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 1px; }
+.cur-value, .cur-option { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cur-sym {
+  flex: none; display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px;
+  border-radius: 999px; background: var(--ink); color: var(--gold); font: 700 13px/1 var(--sans);
+}
+.cur-code { font-weight: 700; letter-spacing: .02em; }
+.cur-name { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cur-list {
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: max(100%, 320px);
+  max-height: min(420px, 60vh); overflow: auto; margin: 0; padding: 6px; list-style: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, .12);
+}
+.cur-option { padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.cur-option.active { background: var(--press); }
+.cur-option[aria-selected="true"] .cur-sym { background: var(--gold); color: var(--ink); }
+.cur-check { margin-left: auto; color: var(--gold-deep); font-weight: 700; visibility: hidden; }
+.cur-option[aria-selected="true"] .cur-check { visibility: visible; }
 .export { margin-left: auto; width: min-content; min-width: 260px; }
 .export .tool-row { flex-wrap: nowrap; }
 .export .tool-row button { flex: 1 1 0; height: var(--control); min-height: 0; min-width: 0; padding: 0 20px; border-radius: var(--radius-s); }
@@ -370,7 +390,8 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
   .toolbar { flex-direction: column; align-items: stretch; }
   .tool, .currency { max-width: none; }
   .export .tool-row button { flex: 1; }
-  .currency select { width: 100%; }
+  .cur-menu, .cur-button { width: 100%; }
+  .cur-list { width: 100%; }
   .tax-switch, .tax .actions { width: 100%; }
   .tax button { flex: 1; }
   .tax .actions button { padding: 0 8px; }
