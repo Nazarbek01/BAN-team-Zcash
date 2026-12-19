@@ -37,11 +37,11 @@ function sum(values: (number | null)[]): number | null {
 }
 
 function summarize(period: string, rows: PricedRow[]): TaxPeriod {
-  const income = sum(rows.filter(r => r.category === 'income').map(r => r.amountZec ? r.amountKzt : 0));
+  const income = sum(rows.filter(r => r.category === 'income').map(r => r.amountZec ? r.amountFiat : 0));
   const expenses = sum(rows.filter(r => r.category === 'expense').map(r =>
-    r.amountZec && r.amountKzt == null ? null : Math.abs(r.amountKzt ?? 0)));
+    r.amountZec && r.amountFiat == null ? null : Math.abs(r.amountFiat ?? 0)));
   const unknownFees = rows.filter(r => r.missingFee).length;
-  const fees = unknownFees ? null : sum(rows.map(r => r.feeZec ? r.feeKzt : 0));
+  const fees = unknownFees ? null : sum(rows.map(r => r.feeZec ? r.feeFiat : 0));
   const incomplete = rows.filter(r => !r.complete).length;
   const net = incomplete || income == null || expenses == null || fees == null
     ? null : sum([income, -expenses, -fees]);
@@ -50,7 +50,7 @@ function summarize(period: string, rows: PricedRow[]): TaxPeriod {
   return {
     period, firstDate: dates[0], lastDate: dates[dates.length - 1], count: rows.length,
     income, expenses, fees, net, incomplete, unknownFees,
-    missingRates: valued.filter(r => r.priceKzt == null).length,
+    missingRates: valued.filter(r => r.priceFiat == null).length,
     referenceRates: valued.filter(r => r.referenceFx).length,
     provisionalRates: valued.filter(r => r.provisionalPrice).length,
   };
@@ -92,11 +92,11 @@ const headers = {
     'Missing rates', 'Unknown fees', 'Reference rates', 'Sample', 'Provisional rates'],
 };
 
-export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample = false): string {
+export function toTaxCsv(report: TaxReport, lang: keyof typeof headers, sample = false, currency = 'KZT'): string {
   const delimiter = lang === 'en' ? ',' : ';';
   const money = (value: number | null) => value == null ? ''
     : value.toFixed(2).replace('.', lang === 'en' ? '.' : ',');
-  const lines = [headers[lang].join(delimiter)];
+  const lines = [headers[lang].map((name) => name.replace(/ KZT$/, ` ${currency}`)).join(delimiter)];
   for (const row of report.periods) {
     const [year, month] = row.period.split('-');
     lines.push([

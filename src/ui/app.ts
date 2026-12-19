@@ -2,15 +2,16 @@ import { getScanner } from '../chain';
 import { ImportScanner, TransactionError } from '../chain/import';
 import { SAMPLE_PRICES } from '../chain/mock';
 import { toCsv } from '../ledger/csv';
-import { fetchDailyPrices, KZT, type DailyPrices } from '../ledger/prices';
+import { CURRENCIES, FIAT, fetchDailyPrices, fetchFxRates, USD_FX, withFx, type DailyPrices } from '../ledger/prices';
+import { getCurrency, setCurrency } from './currency';
 import { buildReport, utcDate, type PricedReport, type PricedRow } from '../ledger/report';
 import type { Grouping } from '../ledger/tax';
 import type {
-  Category, Network, PriceTable, RawTx, ScanProgress, Scanner,
+  Category, Currency, Network, PriceTable, RawTx, ScanProgress, Scanner,
 } from '../types';
 import { download, h, icon } from './dom';
 import {
-  fmtDate, fmtInt, fmtKzt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
+  fmtDate, fmtFiat, fmtInt, fmtMonth, fmtUsd, fmtZec, getLang, LANG_LABEL, LANGS, plural, setLang, t,
   type Key, type Lang,
 } from './i18n';
 import { taxStatement } from './tax';
@@ -235,7 +236,8 @@ export function mountApp(root: HTMLElement) {
       } else {
         if (txs.some(x => x.timestamp != null)) {
           onProgress({ stage: 'reading', message: t('progress.prices') });
-          prices = await fetchDailyPrices();
+          const [usdKzt, fx] = await Promise.all([fetchDailyPrices(), fetchFxRates()]);
+          prices = withFx(usdKzt, fx);
         }
       }
       if (id !== runId) return;
@@ -537,6 +539,7 @@ export function mountApp(root: HTMLElement) {
           }, t('filter.reset')),
         ),
       ),
+      currencyPicker(),
       h('div', { class: 'csv' },
         h('button', { type: 'button', class: 'primary', onclick: () => exportCsv(d) }, t('csv.button')),
         h('p', { class: 'hint' }, t('csv.warn')),
@@ -548,15 +551,30 @@ export function mountApp(root: HTMLElement) {
 
   let toolbarEl: HTMLElement | null = null;
 
+  function currencyPicker() {
+    const select = h('select', { id: 'f-currency' },
+      ...CURRENCIES.map((code) => h('option', { value: code, selected: code === getCurrency() }, currencyName(code))));
+    select.addEventListener('change', () => {
+      const code = CURRENCIES.find((c) => c === select.value);
+      if (!code) return;
+      setCurrency(code);
+      paintReport();
+    });
+    return h('div', { class: 'currency' },
+      h('label', { for: 'f-currency' }, t('cur.label')), select,
+      h('p', { class: 'hint' }, t('cur.hint')));
+  }
+
   /** Report for the selected period. Balance column keeps the true running balance. */
   function periodReport(d: Data): PricedReport {
-    const full = buildReport(d.txs, d.prices, d.overrides);
+    const currency = getCurrency();
+    const full = buildReport(d.txs, d.prices, d.overrides, currency);
     if (!filter.from && !filter.to) return full;
     const inRange = (date: string) => !!date && (!filter.from || date >= filter.from) && (!filter.to || date <= filter.to);
     const txs = d.txs.filter((x) => x.timestamp != null && inRange(utcDate(x.timestamp)));
-    const sub = buildReport(txs, d.prices, d.overrides);
+    const sub = buildReport(txs, d.prices, d.overrides, currency);
     const keep = new Set(txs.map((x) => x.txid));
-    return { rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
+    return { currency, rows: full.rows.filter((r) => keep.has(r.txid)), totals: sub.totals, byMonth: sub.byMonth };
   }
 
   function paintReport(focusTxid?: string) {
@@ -578,7 +596,7 @@ export function mountApp(root: HTMLElement) {
       unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
       tiles(report),
       toolbarEl,
-      report.rows.length ? taxStatement(report.rows, grouping, d.source === 'sample', value => {
+      report.rows.length ? taxStatement(report.rows, report.currency, grouping, d.source === 'sample', value => {
         grouping = value;
         paintReport();
         reportEl?.querySelector<HTMLButtonElement>('.tax-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -611,25 +629,23 @@ export function mountApp(root: HTMLElement) {
 
   function tiles(r: PricedReport) {
     const x = r.totals;
-    const tile = (label: Key, zec: number, usd: number, kzt: number, cls: string, sign = '') =>
+    const tile = (label: Key, zec: number, usd: number, local: number, cls: string, sign = '') =>
       h('div', { class: `tile ${cls}` },
         h('span', { class: 'label' }, t(label)),
         h('span', { class: 'zec' }, `${sign}${fmtZec(zec)}`, h('span', { class: 'unit' }, ' ZEC')),
-        // International readers (English) see USD first, Kazakh and Russian readers KZT first.
-        ...(usdFirst()
-          ? [h('span', { class: 'fiat kzt' }, fmtUsd(usd)), h('span', { class: 'fiat' }, fmtKzt(kzt))]
-          : [h('span', { class: 'fiat kzt' }, fmtKzt(kzt)), h('span', { class: 'fiat' }, fmtUsd(usd))]),
+        h('span', { class: 'fiat local' }, fmtFiat(local, r.currency)),
+        r.currency === 'USD' ? null : h('span', { class: 'fiat' }, fmtUsd(usd)),
       );
     const cents = (n: number) => Math.round(n * 100) / 100;
     const missing = r.rows.filter(row =>
-      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceKzt == null)).length;
+      (row.amountZec || row.feeZec) && (row.priceUsd == null || row.priceFiat == null)).length;
     const provisional = r.rows.filter(row => row.provisionalPrice && (row.amountZec || row.feeZec)).length;
     return h('div', { class: 'tiles' },
-      tile('income', x.incomeZec, x.incomeUsd, x.incomeKzt, 'in', x.incomeZec ? '+' : ''),
-      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseKzt, 'out', x.expenseZec ? '−' : ''),
-      tile('fees', x.feesZec, x.feesUsd, x.feesKzt, 'fee', x.feesZec ? '−' : ''),
-      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeKzt - x.expenseKzt - x.feesKzt), 'net'),
-      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing) })) : null,
+      tile('income', x.incomeZec, x.incomeUsd, x.incomeFiat, 'in', x.incomeZec ? '+' : ''),
+      tile('expenses', x.expenseZec, x.expenseUsd, x.expenseFiat, 'out', x.expenseZec ? '−' : ''),
+      tile('fees', x.feesZec, x.feesUsd, x.feesFiat, 'fee', x.feesZec ? '−' : ''),
+      tile('net', x.netZec, cents(x.incomeUsd - x.expenseUsd - x.feesUsd), cents(x.incomeFiat - x.expenseFiat - x.feesFiat), 'net'),
+      missing ? h('p', { class: 'hint span' }, t('totals.missing', { n: plural('tx', missing), cur: r.currency })) : null,
       provisional ? h('p', { class: 'hint span' }, t('price.provisionalNote', { n: plural('tx', provisional) })) : null,
       x.transfersCount ? h('p', { class: 'hint span' }, t('totals.transfers', { n: plural('tx', x.transfersCount) })) : null,
     );
@@ -640,16 +656,17 @@ export function mountApp(root: HTMLElement) {
       ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
       ['col.memo', ''], ['col.txid', ''],
     ];
-    const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k))));
+    const cur = fiatLabel(r.currency);
+    const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k, { cur }))));
     const body = h('tbody', {});
     // Newest first on screen; CSV keeps the ledger order (oldest first) and the running balance column.
-    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row));
+    for (const row of [...r.rows].reverse()) body.append(ledgerRow(row, r.currency));
 
     const x = r.totals;
     const foot = h('tr', {},
       h('th', { scope: 'row', colspan: '2' }, t('total.row')),
       h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
-      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeKzt - x.expenseKzt) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100)),
+      h('td', { class: 'num' }, fiatCell(Math.round((x.incomeFiat - x.expenseFiat) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100, r.currency)),
       h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
       h('td', { colspan: '2' }),
     );
@@ -657,7 +674,7 @@ export function mountApp(root: HTMLElement) {
       h('table', { class: 'ledger' }, h('thead', {}, head), body, h('tfoot', {}, foot)));
   }
 
-  function ledgerRow(row: PricedRow) {
+  function ledgerRow(row: PricedRow, currency: Currency) {
     const select = h('select', { 'aria-label': t('row.typeAria'), 'data-txid': row.txid, class: `cat cat-${row.category}` },
       ...(Object.keys(CATEGORY_KEY) as Category[]).map((c) =>
         h('option', { value: c, selected: c === row.category }, `${CATEGORY_SIGN[c]} ${t(CATEGORY_KEY[c])}`)),
@@ -687,10 +704,10 @@ export function mountApp(root: HTMLElement) {
       h('td', {}, h('div', { class: 'type-cell' }, select,
         h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
       h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
-      h('td', { class: 'num' }, fiatCell(row.amountKzt, row.amountUsd),
+      h('td', { class: 'num' }, fiatCell(row.amountFiat, row.amountUsd, currency),
         row.provisionalPrice ? h('div', {}, h('span', { class: 'badge warn' }, t('price.provisional'))) : null,
-        row.date && row.priceKzt == null && (row.amountZec || row.feeZec)
-          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate'))) : null),
+        row.date && row.priceFiat == null && (row.amountZec || row.feeZec)
+          ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate', { cur: currency }))) : null),
       h('td', { class: 'num mono muted' },
         row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
       h('td', { class: 'memo' }, memoCell(row.memo)),
@@ -714,17 +731,18 @@ export function mountApp(root: HTMLElement) {
   function months(r: PricedReport) {
     if (!r.byMonth.length) return null;
     const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
+    const cur = fiatLabel(r.currency);
     return h('section', { class: 'months', 'aria-labelledby': 'months-title' },
       h('h2', { id: 'months-title' }, t('months.title')),
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
         h('table', {},
-          h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c))))),
+          h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c, { cur }))))),
           h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
             h('th', { scope: 'row' }, fmtMonth(m.month)),
             h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
-            h('td', { class: 'num' }, fiatCell(m.incomeKzt, m.incomeUsd)),
+            h('td', { class: 'num' }, fiatCell(m.incomeFiat, m.incomeUsd, r.currency)),
             h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
-            h('td', { class: 'num' }, fiatCell(m.expenseKzt, m.expenseUsd)),
+            h('td', { class: 'num' }, fiatCell(m.expenseFiat, m.expenseUsd, r.currency)),
             h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
           ))),
         ),
@@ -736,18 +754,29 @@ export function mountApp(root: HTMLElement) {
   render();
 }
 
-/** KZT on top (the users are in Kazakhstan), USD under it. "—" when there is no price for that day. */
-function fiatCell(kzt: number | null, usd: number | null): HTMLElement {
-  if (kzt == null && usd == null) return h('span', {}, '—');
-  const k = kzt != null ? fmtKzt(kzt) : '—';
-  const u = usd != null ? fmtUsd(usd) : '—';
+/** Chosen currency on top, USD under it (unless USD was chosen). "—" when there is no price for that day. */
+function fiatCell(local: number | null, usd: number | null, currency: Currency): HTMLElement {
+  if (currency === 'USD') return h('span', {}, usd != null ? fmtUsd(usd) : '—');
+  if (local == null && usd == null) return h('span', {}, '—');
   return h('span', { class: 'fiat-pair' },
-    h('span', {}, usdFirst() ? u : k),
-    h('span', { class: 'muted' }, usdFirst() ? k : u));
+    h('span', {}, local != null ? fmtFiat(local, currency) : '—'),
+    h('span', { class: 'muted' }, usd != null ? fmtUsd(usd) : '—'));
 }
 
-/** English is the international version: USD leads, KZT second. */
-function usdFirst(): boolean { return getLang() === 'en'; }
+/** Column header part: "EUR / USD", or just "USD". */
+function fiatLabel(currency: Currency): string {
+  return currency === 'USD' ? 'USD' : `${currency} / USD`;
+}
+
+/** "EUR · Euro" in the page language, falling back to the bare code. */
+function currencyName(code: Currency): string {
+  try {
+    const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
+    return name && name !== code ? `${code} · ${name}` : code;
+  } catch {
+    return code;
+  }
+}
 
 /**
  * Sample mode: illustrative ZEC/USD from mock.ts, converted to KZT with the real NBK USD/KZT
@@ -757,13 +786,17 @@ function usdFirst(): boolean { return getLang() === 'en'; }
 async function samplePrices(): Promise<DailyPrices> {
   const usd: PriceTable = { ...SAMPLE_PRICES };
   let real: DailyPrices = {};
-  try { real = await fetchDailyPrices(0, 0); } catch { /* fallback below */ }
+  try {
+    const [usdKzt, fx] = await Promise.all([fetchDailyPrices(0, 0), fetchFxRates()]);
+    real = withFx(usdKzt, fx);
+  } catch { /* fallback below */ }
   const kzt: PriceTable = {};
   for (const [day, price] of Object.entries(usd)) {
     const rUsd = real[day];
-    const rKzt = real[KZT]?.[day];
+    const rKzt = real[FIAT]?.KZT?.[day];
     const usdKzt = rUsd && rKzt ? rKzt / rUsd : 500;
     kzt[day] = Math.round(price * usdKzt * 10_000) / 10_000;
   }
-  return Object.assign(usd, { [KZT]: kzt });
+  // Other currencies: the real USD/X rate of that day applied to the illustrative ZEC/USD.
+  return withFx(Object.assign(usd, { [FIAT]: { USD: { ...SAMPLE_PRICES }, KZT: kzt } }), real[USD_FX] ?? {});
 }

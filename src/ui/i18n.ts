@@ -21,7 +21,7 @@ const en = {
   'intro.chip.any': 'Any Zcash wallet',
   'intro.chip.ufvk': 'Unified viewing key',
   'intro.title': 'Accountant-ready books from a Zcash viewing key',
-  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the USD and KZT value on the day. Export to CSV for your accountant.',
+  'intro.lead': 'Income, expenses and fees, with change kept apart from real spending, the memo as payment purpose and the value in your currency on the day. Export to CSV for your accountant.',
 
   'key.label': 'Viewing key (UFVK)',
   'key.what': 'What is a UFVK?',
@@ -39,7 +39,7 @@ const en = {
   'privacy.server': 'Block server (lightwalletd)',
   'privacy.serverText': 'Sends blocks. Sees your IP, the birthday height and which transactions we download in full. Never sees the key or amounts.',
   'privacy.prices': 'Daily prices',
-  'privacy.pricesText': 'Your browser loads the same USD and KZT price file from this site for everyone.',
+  'privacy.pricesText': 'Your browser loads the same price and exchange-rate files from this site for everyone.',
   'privacy.more': 'Full threat model in the README',
   'forget.button': 'Forget key',
   'forget.done': 'Key removed from this tab.',
@@ -63,9 +63,9 @@ const en = {
   'err.period': 'Choose an end date on or after the start date.',
   'row.partial': 'Incomplete',
   'row.undated': 'Date unknown',
-  'row.noRate': 'No KZT rate',
+  'row.noRate': 'No {cur} rate',
   'totals.partial': 'Incomplete transactions ({n}). Amounts or memos may be missing. Rescan or check the source file.',
-  'tax.title': 'Tax summary in tenge',
+  'tax.title': 'Tax summary, {cur}',
   'tax.month': 'Monthly',
   'tax.year': 'Yearly',
   'tax.period': 'Period',
@@ -74,7 +74,7 @@ const en = {
   'tax.pdf': 'Print / PDF',
   'tax.range': 'Confirmed transactions · {dates} UTC',
   'tax.excluded': 'Excluded (pending or undated) — {n}.',
-  'tax.missing': 'Missing KZT rates ({n}). Refresh the price snapshot and reopen the report.',
+  'tax.missing': 'Missing {cur} rates ({n}). Refresh the price snapshot and reopen the report.',
   'tax.draft': 'Partial data. A dash marks a total that cannot be calculated reliably.',
   'tax.none': 'The summary needs confirmed transactions with a date.',
   'tax.rates': 'Kraken daily quote × USD/KZT from the National Bank of Kazakhstan (official feed or Frankfurter).',
@@ -136,7 +136,7 @@ const en = {
   'transfer': 'Internal transfer',
   'transfer.short': 'Internal',
   'net': 'Net',
-  'totals.missing': 'USD or KZT rate missing for {n}. Each currency total includes only rows with a known rate.',
+  'totals.missing': 'USD or {cur} rate missing for {n}. Each currency total includes only rows with a known rate.',
   'totals.incomplete': 'Unknown fees ({n}). Check the marked payments against your wallet.',
   'totals.transfers': 'Internal transfers (change, shielding): {n}, not counted as income or expense.',
 
@@ -153,9 +153,9 @@ const en = {
   'col.type': 'Type',
   'col.amount': 'Amount, ZEC',
   'col.usd': 'Amount, USD',
-  'col.fiat': 'Amount, USD / KZT',
-  'col.incomeFiat': 'Income, USD / KZT',
-  'col.expenseFiat': 'Expenses, USD / KZT',
+  'col.fiat': 'Amount, {cur}',
+  'col.incomeFiat': 'Income, {cur}',
+  'col.expenseFiat': 'Expenses, {cur}',
   'col.fee': 'Fee, ZEC',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
@@ -188,6 +188,10 @@ const en = {
   'foot.commit': 'commit {sha}',
   'foot.local': 'Runs entirely in your browser. Built at Zcash Build Weekend 2026.',
   'kk.draft': '',
+  'tax.ratesUsd': 'Kraken daily ZEC/USD close.',
+  'tax.ratesFx': 'Kraken daily ZEC/USD close × USD/{cur} reference rate of the same day (Frankfurter, central bank data). Weekends use the last published rate.',
+  'cur.label': 'Currency',
+  'cur.hint': 'Value of each transaction on its day. Saved in this browser.',
 };
 
 type Dict = typeof en;
@@ -203,7 +207,7 @@ const ru: Dict = {
   'intro.chip.any': 'Любой кошелёк Zcash',
   'intro.chip.ufvk': 'Unified viewing key',
   'intro.title': 'Бухгалтерский журнал по ключу просмотра Zcash',
-  'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, курс KZT и USD на день операции. Выгрузка CSV для бухгалтера.',
+  'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, сумма в вашей валюте по курсу дня операции. Выгрузка CSV для бухгалтера.',
 
   'key.label': 'Ключ просмотра (UFVK)',
   'key.what': 'Что такое UFVK?',
@@ -221,7 +225,7 @@ const ru: Dict = {
   'privacy.server': 'Сервер блоков (lightwalletd)',
   'privacy.serverText': 'Отдаёт блоки. Видит ваш IP, высоту birthday и какие транзакции мы загружаем целиком. Ключ и суммы не видит.',
   'privacy.prices': 'Дневные курсы',
-  'privacy.pricesText': 'Браузер получает с сайта общий файл курсов USD и KZT для всех дат.',
+  'privacy.pricesText': 'Браузер получает с сайта общие для всех файлы цен и курсов валют.',
   'privacy.more': 'Полная модель угроз в README',
   'forget.button': 'Забыть ключ',
   'forget.done': 'Ключ удалён из памяти вкладки.',
@@ -245,9 +249,9 @@ const ru: Dict = {
   'err.period': 'Укажите дату окончания не раньше даты начала.',
   'row.partial': 'Данные неполные',
   'row.undated': 'Нет даты',
-  'row.noRate': 'Нет курса KZT',
+  'row.noRate': 'Нет курса {cur}',
   'totals.partial': 'Неполные данные ({n}). Могут отсутствовать суммы или назначения платежей. Повторите сканирование или проверьте файл.',
-  'tax.title': 'Налоговая сводка в тенге',
+  'tax.title': 'Сводка для налоговой, {cur}',
   'tax.month': 'По месяцам',
   'tax.year': 'По годам',
   'tax.period': 'Период',
@@ -256,7 +260,7 @@ const ru: Dict = {
   'tax.pdf': 'Печать / PDF',
   'tax.range': 'Подтверждённые операции · {dates} UTC',
   'tax.excluded': 'Без даты или в ожидании подтверждения — {n}. Эти операции исключены.',
-  'tax.missing': 'Нет курса KZT ({n}). Обновите файл курсов и откройте отчёт снова.',
+  'tax.missing': 'Нет курса {cur} ({n}). Обновите файл курсов и откройте отчёт снова.',
   'tax.draft': 'Данные неполные. Прочерк означает, что для расчёта не хватает данных.',
   'tax.none': 'Для сводки нужны подтверждённые операции с датой.',
   'tax.rates': 'Дневная котировка Kraken × курс USD/KZT Нацбанка Казахстана (официальный источник или Frankfurter).',
@@ -281,7 +285,7 @@ const ru: Dict = {
   'progress.long': 'Это может занять несколько минут. Вкладку можно не закрывать и заниматься другим.',
   'progress.cancel': 'Отменить',
   'progress.cancelled': 'Ожидание остановлено. Сканирование кошелька может продолжиться в фоне.',
-  'progress.prices': 'Загружаем курсы USD и KZT…',
+  'progress.prices': 'Загружаем курсы…',
 
   'fail.title.network': 'Сервер блоков не отвечает',
   'fail.do.network': 'Проверьте интернет и нажмите «Повторить». Если не помогает, публичный сервер может быть недоступен: посмотрите пример данных.',
@@ -318,7 +322,7 @@ const ru: Dict = {
   'transfer': 'Внутренний перевод',
   'transfer.short': 'Внутренний',
   'net': 'Итого',
-  'totals.missing': 'Не хватает курса USD или KZT ({n}). В итоги по каждой валюте вошли только операции с известным курсом.',
+  'totals.missing': 'Не хватает курса USD или {cur} ({n}). В итоги по каждой валюте вошли только операции с известным курсом.',
   'totals.incomplete': 'Комиссия неизвестна ({n}). Сверьте отмеченные операции с кошельком.',
   'totals.transfers': 'Внутренние переводы (сдача, shielding): {n}, не считаются доходом или расходом.',
 
@@ -335,9 +339,9 @@ const ru: Dict = {
   'col.type': 'Тип',
   'col.amount': 'Сумма, ZEC',
   'col.usd': 'Сумма, USD',
-  'col.fiat': 'Сумма, KZT / USD',
-  'col.incomeFiat': 'Доход, KZT / USD',
-  'col.expenseFiat': 'Расходы, KZT / USD',
+  'col.fiat': 'Сумма, {cur}',
+  'col.incomeFiat': 'Доход, {cur}',
+  'col.expenseFiat': 'Расходы, {cur}',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Назначение платежа',
   'col.pool': 'Пул',
@@ -370,6 +374,10 @@ const ru: Dict = {
   'foot.commit': 'коммит {sha}',
   'foot.local': 'Работает целиком в вашем браузере. Сделано на Zcash Build Weekend 2026.',
   'kk.draft': '',
+  'tax.ratesUsd': 'Дневная цена закрытия ZEC/USD на Kraken.',
+  'tax.ratesFx': 'Дневная цена ZEC/USD на Kraken × справочный курс USD/{cur} того же дня (Frankfurter, данные центробанков). В выходные берётся последний опубликованный курс.',
+  'cur.label': 'Валюта',
+  'cur.hint': 'Сумма каждой операции по курсу её дня. Выбор запоминается в браузере.',
 };
 
 // DRAFT: Kazakh strings need a native speaker check.
@@ -424,9 +432,9 @@ const kk: Dict = {
   'err.period': 'Аяқталу күні басталу күнінен ерте болмауы керек.',
   'row.partial': 'Дерек толық емес',
   'row.undated': 'Күні белгісіз',
-  'row.noRate': 'KZT бағамы жоқ',
+  'row.noRate': '{cur} бағамы жоқ',
   'totals.partial': 'Толық емес деректер ({n}). Сома немесе төлем мақсаты болмауы мүмкін. Қайта сканерлеңіз немесе файлды тексеріңіз.',
-  'tax.title': 'Теңгемен салық есебі',
+  'tax.title': 'Салық есебі, {cur}',
   'tax.month': 'Айлар бойынша',
   'tax.year': 'Жылдар бойынша',
   'tax.period': 'Кезең',
@@ -435,7 +443,7 @@ const kk: Dict = {
   'tax.pdf': 'Басып шығару / PDF',
   'tax.range': 'Расталған операциялар · {dates} UTC',
   'tax.excluded': 'Күні жоқ немесе расталмаған операциялар есепке алынбады ({n}).',
-  'tax.missing': 'KZT бағамы жоқ ({n}). Бағам файлын жаңартып, есепті қайта ашыңыз.',
+  'tax.missing': '{cur} бағамы жоқ ({n}). Бағам файлын жаңартып, есепті қайта ашыңыз.',
   'tax.draft': 'Дерек толық емес. Сызықша есептеуге дерек жетіспейтінін көрсетеді.',
   'tax.none': 'Есепке күні көрсетілген расталған операциялар қажет.',
   'tax.rates': 'Kraken күндік бағасы × Қазақстан Ұлттық Банкінің USD/KZT бағамы (ресми дереккөз немесе Frankfurter).',
@@ -497,7 +505,7 @@ const kk: Dict = {
   'transfer': 'Ішкі аударым',
   'transfer.short': 'Ішкі',
   'net': 'Нәтиже',
-  'totals.missing': 'USD немесе KZT бағамы жоқ ({n}). Әр валютаның қорытындысына бағамы белгілі операциялар ғана кіреді.',
+  'totals.missing': 'USD немесе {cur} бағамы жоқ ({n}). Әр валютаның қорытындысына бағамы белгілі операциялар ғана кіреді.',
   'totals.incomplete': 'Комиссия белгісіз ({n}). Белгіленген операцияларды әмиянмен салыстырыңыз.',
   'totals.transfers': 'Ішкі аударымдар (қайтарым, shielding): {n}, кіріс немесе шығыс болып саналмайды.',
 
@@ -514,9 +522,9 @@ const kk: Dict = {
   'col.type': 'Түрі',
   'col.amount': 'Сомасы, ZEC',
   'col.usd': 'Сомасы, USD',
-  'col.fiat': 'Сомасы, KZT / USD',
-  'col.incomeFiat': 'Кіріс, KZT / USD',
-  'col.expenseFiat': 'Шығыстар, KZT / USD',
+  'col.fiat': 'Сомасы, {cur}',
+  'col.incomeFiat': 'Кіріс, {cur}',
+  'col.expenseFiat': 'Шығыстар, {cur}',
   'col.fee': 'Комиссия, ZEC',
   'col.memo': 'Төлем мақсаты',
   'col.pool': 'Пул',
@@ -549,6 +557,10 @@ const kk: Dict = {
   'foot.commit': 'коммит {sha}',
   'foot.local': 'Толығымен браузеріңізде жұмыс істейді. Zcash Build Weekend 2026 кезінде жасалды.',
   'kk.draft': 'Қазақша аударма: жоба нұсқасы',
+  'tax.ratesUsd': 'Дневная цена закрытия ZEC/USD на Kraken.',
+  'tax.ratesFx': 'Дневная цена ZEC/USD на Kraken × справочный курс USD/{cur} того же дня (Frankfurter, данные центробанков). В выходные берётся последний опубликованный курс.',
+  'cur.label': 'Валюта',
+  'cur.hint': 'Сумма каждой операции по курсу её дня. Выбор запоминается в браузере.',
 };
 
 const DICTS: Record<Lang, Dict> = { en, ru, kk };
@@ -633,13 +645,15 @@ export function fmtUsd(n: number | null): string {
   }).format(n);
 }
 
-/** "1 234 567,50 ₸" in ru/kk, "₸1,234,567.50" in en. */
-export function fmtKzt(n: number | null): string {
+/** "1 234 567,50 ₸" in ru, "€1,234.50" in en. Any ISO 4217 code. */
+export function fmtFiat(n: number | null, currency: string): string {
   if (n == null) return '—';
   return new Intl.NumberFormat(locale(), {
-    style: 'currency', currency: 'KZT', currencyDisplay: 'narrowSymbol',
+    style: 'currency', currency, currencyDisplay: 'narrowSymbol',
   }).format(n);
 }
+
+export const fmtKzt = (n: number | null): string => fmtFiat(n, 'KZT');
 
 /** "2026-12-19" (UTC) → "19 дек. 2026 г." / "Dec 19, 2026". */
 export function fmtDate(isoDay: string): string {
