@@ -6,6 +6,15 @@ These are static mockups only. Nothing in the app changes until the team picks o
 Colors are placeholders: each direction keeps its palette in a few CSS variables and the
 logo in one file (`mockups/logo.svg`), so the team's own colors and logo can be dropped in.
 
+## Clickable preview
+
+`prototype/index.html` shows every screen in all three directions with a switcher:
+direction, screen (key entry, scan with live counters, ledger, incomplete rows, empty,
+error, sample data) and width (desktop or phone 390). Download the folder and open
+`index.html` in a browser; it works offline. All numbers are sample data; totals add up.
+
+![All screens compared](compare.png)
+
 ## B. «Выписка» (statement), recommended
 
 White page, one grotesk (Golos Text), a very large headline and one large KZT amount as the
