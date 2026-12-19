@@ -1,0 +1,36 @@
+/* C. Ночная касса: dark ink desk, gold, paper sheets on top */
+:root{--desk:#101828;--desk2:#1a2438;--paper:#fbf8f1;--ink:#1d1a14;--ink2:#4a443a;--gold:#f4b728;--cream:#e9e2d0;--muted:#a9b2c4;--in:#1f7a4d;--out:#b23b2e}
+body{margin:0;background:var(--desk);color:var(--cream);font:17px/1.55 'Golos Text',sans-serif}
+.top{display:flex;justify-content:space-between;align-items:center;max-width:1360px;margin:0 auto;padding:28px 56px}
+.brand{display:flex;gap:12px;align-items:center;font:600 20px 'Source Serif 4',serif;color:#fff}
+.logo{width:40px;height:40px;border-radius:10px;background:var(--gold);color:var(--desk);display:grid;place-items:center;font-size:24px}
+.lang button{font:600 14px 'Golos Text';background:none;border:1px solid transparent;color:var(--muted);height:44px;padding:0 12px;border-radius:8px}.lang .on{border-color:var(--gold);color:var(--gold)}
+main{max-width:1360px;margin:0 auto;padding:0 56px}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:72px;padding:48px 0 72px;align-items:center}
+h1{font:600 68px/1.04 'Source Serif 4',serif;letter-spacing:-.02em;margin:0 0 20px;color:#fff;max-width:13ch}
+.lead{font-size:19px;color:var(--muted);max-width:50ch;margin:0 0 32px}
+.key{background:var(--paper);color:var(--ink);padding:28px;border-radius:12px;max-width:600px}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+.field{height:48px;border:1px solid #6b6456;border-radius:8px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#fff;margin-bottom:6px}
+.dots{letter-spacing:2px}.ph{color:#6b6456}.eye{color:#8a6200;font-weight:600;font-size:14px}
+.hint{font-size:14px;color:var(--ink2);margin:0 0 18px}
+.actions{display:flex;justify-content:flex-end;gap:12px;margin-top:20px}
+button{font:600 16px 'Golos Text';height:48px;padding:0 22px;border-radius:8px}
+.primary{background:var(--desk);color:var(--gold);border:0}.secondary{background:transparent;border:1px solid var(--ink2);color:var(--ink)}
+.privacy{font-size:14px;margin:18px 0 0;color:var(--ink2)}.privacy b{color:var(--ink)}
+.sheet{background:var(--paper);color:var(--ink);border-radius:12px;transform:rotate(-1.2deg);box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;font:600 20px 'Source Serif 4',serif;border-bottom:1px solid #e7e0d0}
+.stamp{background:var(--gold);color:var(--desk);font:700 13px 'Golos Text';padding:6px 10px;border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{height:48px;padding:0 20px;text-align:left;border-bottom:1px solid #e7e0d0}
+th{font-size:13px;color:#6b6456;font-weight:600}
+.n{text-align:right;font-family:'IBM Plex Mono';font-variant-numeric:tabular-nums}.in{color:var(--in)}.out{color:var(--out)}.muted td{color:#8a8273}
+tfoot td{border:0;font-weight:700;font-size:20px;background:#fff4d6}
+.results{padding:24px 0 72px}h2{font:600 34px 'Source Serif 4',serif;margin:0 0 24px;color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.tile{padding:22px;display:flex;flex-direction:column;gap:2px;background:var(--desk2);border-radius:12px;border:1px solid #27324a}
+.l{font-size:14px;color:var(--muted)}.z{font:500 22px 'IBM Plex Mono';font-variant-numeric:tabular-nums;color:#fff}.z.in{color:#5fd39a}.z.out{color:#ff8a7a}.f{font-weight:600;color:#fff}.u{color:var(--muted)}
+.net{background:var(--gold);border-color:var(--gold)}.net *{color:var(--desk)!important}.net .z{font:600 40px/1.1 'Source Serif 4'}
+@media(max-width:700px){.top,main{padding-left:16px;padding-right:16px}.hero{grid-template-columns:1fr;gap:24px;padding:8px 0}h1{font-size:38px}.lead{display:none}.hero-visual{display:none}.tiles{grid-template-columns:1fr 1fr}.net{grid-column:1/-1}.actions{flex-direction:column-reverse}.actions button{width:100%}.key{padding:16px}}
+
+.statement{display:none}
+.hero{align-items:start}.hero-visual{padding-top:24px}.logo{background:none;border-radius:0}

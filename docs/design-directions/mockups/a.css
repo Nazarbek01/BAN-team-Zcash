@@ -1,0 +1,40 @@
+/* A. Гроссбух: ledger paper, ruled lines, red margin rule, ink blue */
+:root{--paper:#eef1e8;--ink:#1f2a44;--ink2:#46506a;--rule:#c9d3c1;--red:#b4412e;--gold:#f4b728;--in:#1f6f47;--out:#a83a2b}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 'Golos Text',sans-serif}
+.top{display:flex;justify-content:space-between;align-items:center;max-width:1320px;margin:0 auto;padding:28px 48px}
+.brand{display:flex;gap:12px;align-items:center;font:600 22px 'Source Serif 4',serif}
+.logo{width:40px;height:40px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-size:24px}
+.lang button{font:600 14px 'Golos Text';background:none;border:1px solid transparent;color:var(--ink2);height:44px;padding:0 12px;border-radius:6px}.lang .on{border-color:var(--ink)}
+main{max-width:1320px;margin:0 auto;padding:0 48px}
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:64px;padding:40px 0 64px;position:relative}
+.hero:before{content:'';position:absolute;left:-28px;top:0;bottom:0;border-left:3px double var(--red)}
+h1{font:600 64px/1.05 'Source Serif 4',serif;letter-spacing:-.015em;margin:0 0 20px;max-width:14ch}
+.lead{font-size:19px;color:var(--ink2);max-width:52ch;margin:0 0 32px}
+.key{background:#fbfcf8;border:1px solid var(--rule);padding:28px;border-radius:4px;max-width:600px;box-shadow:0 1px 0 var(--rule),0 2px 0 #fbfcf8,0 3px 0 var(--rule)}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+.field{height:48px;border:1px solid var(--ink2);border-radius:4px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#fff;margin-bottom:6px}
+.dots{letter-spacing:2px;color:var(--ink)}.ph{color:#6b7385}.eye{color:var(--red);font-weight:600;font-size:14px}
+.hint{font-size:14px;color:var(--ink2);margin:0 0 18px}
+.actions{display:flex;justify-content:flex-end;gap:12px;margin-top:20px}
+button{font:600 16px 'Golos Text';height:48px;padding:0 22px;border-radius:4px}
+.primary{background:var(--ink);color:#fff;border:1px solid var(--ink)}.secondary{background:transparent;border:1px solid var(--ink);color:var(--ink)}
+.privacy{font-size:14px;margin:18px 0 0;padding-top:14px;border-top:1px dashed var(--rule);color:var(--ink2)}.privacy b{color:var(--ink)}
+.sheet{background:#fbfcf8;border:1px solid var(--rule);border-radius:4px;padding:0;transform:rotate(.6deg);box-shadow:8px 10px 0 -2px #dfe5d8;margin-top:24px;
+ background-image:repeating-linear-gradient(#fbfcf8 0 43px,var(--rule) 43px 44px)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;font:600 20px 'Source Serif 4',serif;border-bottom:2px solid var(--ink)}
+.stamp{font:700 14px 'Golos Text';color:var(--red);border:2px solid var(--red);border-radius:50%;width:56px;height:56px;display:grid;place-items:center;transform:rotate(-12deg)}
+table{width:100%;border-collapse:collapse;font-size:16px}th,td{height:44px;padding:0 16px;text-align:left}
+th{font-weight:600;font-size:13px;color:var(--ink2);border-right:1px solid var(--red)}th:last-child{border:0}
+td{border-right:1px solid #e3b2a8}td:last-child{border:0}
+.n{text-align:right;font-family:'Source Serif 4';font-variant-numeric:tabular-nums lining-nums;font-size:18px}
+.in{color:var(--in)}.out{color:var(--out)}.muted td{color:#7c8496}
+tfoot td{border-top:2px solid var(--ink);font-weight:600}tfoot .n{font-size:22px}
+.results{padding:24px 0 64px}h2{font:600 32px 'Source Serif 4',serif;margin:0 0 20px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:2px solid var(--ink);border-bottom:1px solid var(--ink)}
+.tile{padding:20px 24px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--rule)}.tile:last-child{border:0}
+.l{font-size:14px;color:var(--ink2)}.z{font:600 24px 'Source Serif 4';font-variant-numeric:tabular-nums}.f{font-weight:600}.u{color:var(--ink2)}
+.net{background:#fbfcf8;outline:2px solid var(--gold);outline-offset:-2px}.net .z{font-size:40px;line-height:1.1}
+@media(max-width:700px){.top,main{padding-left:16px;padding-right:16px}.hero{grid-template-columns:1fr;gap:24px;padding-top:8px}.hero:before{display:none}h1{font-size:36px}.lead{display:none}.hero-visual{display:none}.tiles{grid-template-columns:1fr 1fr}.actions{flex-direction:column-reverse}.actions button{width:100%}.key{padding:16px}}
+
+.statement{display:none}
+.logo{background:none}
