@@ -79,8 +79,9 @@ export function ledgerSheet(report: LedgerReport & { currency?: Currency }, labe
     row.memo, row.txid, row.height, word(row.pool), word(row.status), word(row.complete ? 'yes' : 'no'),
     row.provisionalPrice ? word('yes') : '',
   ]);
-  // Same rule as the totals on screen: every row that is not expired, pending included.
-  const all = report.rows as Row[];
+  // Same rule as the totals on screen: confirmed rows only. A pending tx is listed above but can
+  // still expire, so it is not in the total (the label says "confirmed").
+  const all = (report.rows as Row[]).filter((r) => r.status !== 'pending');
   const sum = (pick: (r: Row) => number | null | undefined, digits: number) =>
     round(all.reduce((n, r) => n + (pick(r) ?? 0), 0), digits);
   const fee = (pick: (r: Row) => number | null | undefined) => (r: Row) => (r.feeKnown === false ? 0 : pick(r));
