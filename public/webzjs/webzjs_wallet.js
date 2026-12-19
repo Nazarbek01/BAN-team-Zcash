@@ -236,22 +236,6 @@ export function start() {
 }
 
 /**
- * @param {number} num_threads
- * @returns {Promise<any>}
- */
-export function initThreadPool(num_threads) {
-    const ret = wasm.initThreadPool(num_threads);
-    return ret;
-}
-
-/**
- * @param {number} receiver
- */
-export function wbg_rayon_start_worker(receiver) {
-    wasm.wbg_rayon_start_worker(receiver);
-}
-
-/**
  * Generate a new BIP39 24-word seed phrase
  *
  * IMPORTANT: This probably does not use secure randomness when used in the browser
@@ -437,8 +421,24 @@ export function wasm_thread_entry_point(ptr) {
     wasm.wasm_thread_entry_point(ptr);
 }
 
+/**
+ * @param {number} num_threads
+ * @returns {Promise<any>}
+ */
+export function initThreadPool(num_threads) {
+    const ret = wasm.initThreadPool(num_threads);
+    return ret;
+}
+
+/**
+ * @param {number} receiver
+ */
+export function wbg_rayon_start_worker(receiver) {
+    wasm.wbg_rayon_start_worker(receiver);
+}
+
 function __wbg_adapter_44(arg0, arg1, arg2) {
-    wasm.closure1586_externref_shim(arg0, arg1, arg2);
+    wasm.closure1043_externref_shim(arg0, arg1, arg2);
 }
 
 function __wbg_adapter_49(arg0, arg1) {
@@ -446,11 +446,11 @@ function __wbg_adapter_49(arg0, arg1) {
 }
 
 function __wbg_adapter_52(arg0, arg1, arg2) {
-    wasm.closure1653_externref_shim(arg0, arg1, arg2);
+    wasm.closure1110_externref_shim(arg0, arg1, arg2);
 }
 
-function __wbg_adapter_388(arg0, arg1, arg2, arg3) {
-    wasm.closure2684_externref_shim(arg0, arg1, arg2, arg3);
+function __wbg_adapter_378(arg0, arg1, arg2, arg3) {
+    wasm.closure1554_externref_shim(arg0, arg1, arg2, arg3);
 }
 
 /**
@@ -2187,7 +2187,7 @@ function __wbg_get_imports() {
                 const a = state0.a;
                 state0.a = 0;
                 try {
-                    return __wbg_adapter_388(a, state0.b, arg0, arg1);
+                    return __wbg_adapter_378(a, state0.b, arg0, arg1);
                 } finally {
                     state0.a = a;
                 }
@@ -2522,24 +2522,24 @@ function __wbg_get_imports() {
         const ret = false;
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper4357 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1587, __wbg_adapter_44);
+    imports.wbg.__wbindgen_closure_wrapper2933 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1044, __wbg_adapter_44);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper4359 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1587, __wbg_adapter_44);
+    imports.wbg.__wbindgen_closure_wrapper2935 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1044, __wbg_adapter_44);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper4394 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1601, __wbg_adapter_49);
+    imports.wbg.__wbindgen_closure_wrapper2970 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1058, __wbg_adapter_49);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper4532 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1654, __wbg_adapter_52);
+    imports.wbg.__wbindgen_closure_wrapper3108 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1111, __wbg_adapter_52);
         return ret;
     };
-    imports.wbg.__wbindgen_closure_wrapper4534 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 1654, __wbg_adapter_52);
+    imports.wbg.__wbindgen_closure_wrapper3110 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 1111, __wbg_adapter_52);
         return ret;
     };
     imports.wbg.__wbindgen_debug_string = function(arg0, arg1) {
@@ -2642,7 +2642,7 @@ function __wbg_get_imports() {
 }
 
 function __wbg_init_memory(imports, memory) {
-    imports.wbg.memory = memory || new WebAssembly.Memory({initial:832,maximum:16384,shared:true});
+    imports.wbg.memory = memory || new WebAssembly.Memory({initial:42,maximum:16384,shared:true});
 }
 
 function __wbg_finalize_init(instance, module, thread_stack_size) {
