@@ -121,9 +121,11 @@ export const webzjsScanner: Scanner = {
       clearInterval(timer);
     }
 
+    let complete = false;
     if (wallet.enhance_transactions) {
       onProgress({ stage: 'enhancing', message: 'Downloading full transactions for memos and fees…' });
       await wallet.enhance_transactions();
+      complete = true;
     }
 
     onProgress({ stage: 'reading', message: 'Reading history…' });
@@ -131,7 +133,7 @@ export const webzjsScanner: Scanner = {
     for (let offset = 0; ; offset += 100) {
       const page = await wallet.get_transaction_history(account, 100, offset);
       const list = (Array.isArray(page.transactions) ? page.transactions : []) as HistoryEntry[];
-      out.push(...list.map(mapEntry));
+      out.push(...list.map((e) => ({ ...mapEntry(e), complete })));
       if (!page.has_more || list.length === 0) break;
     }
     onProgress({ stage: 'done', message: `Found ${out.length} transactions`, ratio: 1 });

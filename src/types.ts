@@ -34,6 +34,12 @@ export interface RawTx {
   memo: string | null;
   pool: 'orchard' | 'sapling' | 'transparent' | 'ironwood' | 'mixed' | 'unknown';
   status: 'confirmed' | 'pending' | 'expired';
+  /**
+   * true: the full transaction was downloaded and decrypted (memo, outgoing amounts and
+   * fee are known). false/undefined: compact-block scan only, so a payment may be
+   * missing its memo or look smaller than it was. The UI marks such rows "incomplete".
+   */
+  complete?: boolean;
 }
 
 export interface ScanOptions {
@@ -81,6 +87,14 @@ export interface LedgerRow {
   priceUsd: number | null;
   amountUsd: number | null;
   feeUsd: number | null;
+  /** ZEC/KZT on that UTC day (USD close × NBK USD/KZT), null when unknown. */
+  priceKzt: number | null;
+  amountKzt: number | null;
+  feeKzt: number | null;
+  /** false when the chain did not tell us the fee (feeZec is then 0, not "free"). */
+  feeKnown: boolean;
+  /** Copied from RawTx.complete. */
+  complete?: boolean;
   memo: string;
   height: number | null;
   pool: RawTx['pool'];
@@ -98,6 +112,10 @@ export interface Totals {
   feesUsd: number;
   /** Rows that had no price (USD totals exclude them). */
   missingPrices: number;
+  incomeKzt: number;
+  expenseKzt: number;
+  feesKzt: number;
+  missingKztPrices: number;
 }
 
 export interface MonthTotals {
@@ -108,6 +126,10 @@ export interface MonthTotals {
   feesZec: number;
   incomeUsd: number;
   expenseUsd: number;
+  feesUsd: number;
+  incomeKzt: number;
+  expenseKzt: number;
+  feesKzt: number;
 }
 
 export interface LedgerReport {
