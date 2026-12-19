@@ -659,7 +659,12 @@ export function mountApp(root: HTMLElement) {
       reportEl.replaceChildren(emptyState());
       return;
     }
-    reportEl.replaceChildren(
+    // No jumps: keep the toolbar where the eye is and let the height change glide.
+    const el = reportEl;
+    const anchor = toolbarEl.isConnected ? toolbarEl.getBoundingClientRect().top : null;
+    const oldHeight = el.offsetHeight;
+    el.style.minHeight = `${oldHeight}px`;
+    el.replaceChildren(
       h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
       nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
       unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
@@ -676,6 +681,11 @@ export function mountApp(root: HTMLElement) {
         : h('div', { class: 'card empty', role: 'status' }, h('p', {}, t(reversed ? 'err.period' : 'empty.period'))),
       months(report) ?? h('span', { hidden: true }),
     );
+    if (anchor != null) {
+      const shift = toolbarEl.getBoundingClientRect().top - anchor;
+      if (shift) window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
+    }
+    settleHeight(el, oldHeight);
     if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
   }
 
@@ -949,4 +959,19 @@ function countUp(root: HTMLElement | null) {
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+
+/**
+ * After a repaint the report keeps its old height as min-height, so the page cannot get
+ * shorter under the reader (which makes the browser jump). Then the extra space is eased away.
+ */
+function settleHeight(el: HTMLElement, oldHeight: number) {
+  el.style.minHeight = '';
+  const newHeight = el.offsetHeight;
+  if (newHeight >= oldHeight || reducedMotion()) return;
+  el.style.minHeight = `${oldHeight}px`;
+  const anim = el.animate([{ minHeight: `${oldHeight}px` }, { minHeight: `${newHeight}px` }],
+    { duration: 320, easing: 'cubic-bezier(.3,.7,.2,1)' });
+  anim.finished.then(() => { el.style.minHeight = ''; }, () => { el.style.minHeight = ''; });
+  el.style.minHeight = '';
 }
