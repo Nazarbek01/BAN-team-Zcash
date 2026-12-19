@@ -59,8 +59,22 @@ describe('xlsx writer', () => {
     };
     const report = buildReport([tx], { '2026-12-19': 685.64 }, {}, 'USD');
     const s = ledgerSheet(report);
-    expect(s.headers.slice(0, 6)).toEqual(['date', 'type', 'amount_zec', 'fee_zec', 'price_usd', 'amount_usd']);
-    expect(s.rows[0].slice(0, 7)).toEqual(['2026-12-19', 'income', 0.125, null, 685.64, 85.71, '=1+1']);
+    expect(s.headers.slice(0, 8)).toEqual(['date', 'type', 'amount_zec', 'fee_zec', 'balance_zec', 'price_usd', 'amount_usd', 'fee_usd']);
+    expect(s.rows[0].slice(0, 9)).toEqual(['2026-12-19', 'income', 0.125, null, 0.125, 685.64, 85.71, null, '=1+1']);
+    expect(s.total?.slice(0, 8)).toEqual(['total', null, 0.125, 0, null, null, 85.71, 0]);
+  });
+
+  it('journal sheet adds the fee in the chosen currency and counts pending rows in the total', () => {
+    const day = Date.UTC(2026, 11, 19) / 1000;
+    const txs: RawTx[] = [
+      { txid: 'a1', kind: 'received', amountZat: 100_000_000, feeZat: null, height: 10, timestamp: day, memo: null, pool: 'orchard', status: 'confirmed' },
+      { txid: 'a2', kind: 'sent', amountZat: 10_000_000, feeZat: 10_000, height: null, timestamp: null, memo: null, pool: 'mixed', status: 'pending' },
+    ];
+    const prices = { '2026-12-19': 100 } as unknown as Parameters<typeof buildReport>[1];
+    const s = ledgerSheet(buildReport(txs, prices, {}, 'USD'), { values: { mixed: 'Смешанный' } });
+    expect(s.total?.[2]).toBe(0.9);
+    expect(s.total?.[3]).toBe(0.0001);
+    expect(s.rows[1][s.headers.indexOf('pool')]).toBe('Смешанный');
   });
 
   it('tax sheet keeps the header currency and numeric money', () => {

@@ -116,7 +116,7 @@ export function taxSheet(report: TaxReport, lang: keyof typeof headers, sample =
     return [
       Number(year), month ? Number(month) : null, row.firstDate, row.lastDate, row.count,
       money(row.income), money(row.expenses), money(row.fees), money(row.net),
-      row.incomplete, row.missingRates, row.unknownFees, row.referenceRates, sample ? 'SAMPLE' : '',
+      row.incomplete, row.missingRates, row.unknownFees, row.referenceRates, sample ? (lang === 'ru' ? 'Пример' : 'Sample') : '',
       row.provisionalRates,
     ];
   });

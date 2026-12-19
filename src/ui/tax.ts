@@ -16,7 +16,7 @@ export function taxStatement(
 ) {
   const report = buildTaxReport(rows, grouping);
   const { periods } = report;
-  const section = h('section', { class: 'tax', 'aria-labelledby': 'tax-title' });
+  const section = h('section', { class: 'tax' });
   const title = h('h2', { id: 'tax-title' }, t('tax.title', { cur: currency }));
   if (!periods.length) {
     section.append(title, h('p', { class: 'hint' }, t('tax.none')));

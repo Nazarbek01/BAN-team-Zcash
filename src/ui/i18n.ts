@@ -70,8 +70,8 @@ const en = {
   'tax.csv': 'Excel',
   'tax.pdf': 'Print / PDF',
   'tax.range': 'Confirmed transactions · {dates} UTC',
-  'tax.excluded': 'Excluded (pending or undated) — {n}.',
-  'tax.missing': 'Missing {cur} rates ({n}). Refresh the price snapshot and reopen the report.',
+  'tax.excluded': 'Not in this summary: {n} (undated or not yet confirmed).',
+  'tax.missing': 'No {cur} rate for {n}. Built-in daily rates cover 29 Dec 2024 to the last update; older days stay blank.',
   'tax.draft': 'Partial data. A dash marks a total that cannot be calculated reliably.',
   'tax.none': 'The summary needs confirmed transactions with a date.',
   'tax.rates': 'Kraken daily quote × USD/KZT from the National Bank of Kazakhstan (official feed or Frankfurter).',
@@ -97,6 +97,14 @@ const en = {
   'progress.cancel': 'Cancel',
   'progress.cancelled': 'Stopped waiting. A wallet scan may continue in the background.',
   'progress.prices': 'Loading daily rates…',
+  'progress.init': 'Loading Zcash cryptography…',
+  'progress.sync': 'Scanning {blocks} blocks…',
+  'progress.syncTime': 'Scanning {blocks} blocks… {s} s',
+  'progress.enhance': 'Downloading full transactions for memos and fees…',
+  'progress.read': 'Reading history…',
+  'progress.done': 'Found {n}',
+  'progress.sample': 'Preparing sample data…',
+  'progress.file': 'Reading the file…',
 
   'fail.title.network': 'The block server is not answering',
   'fail.do.network': 'Check your internet connection and press “Try again”. If it keeps failing, the public server may be down: try sample data.',
@@ -106,6 +114,8 @@ const en = {
   'fail.do.isolation': 'Open the site from the link in the README (it needs special security headers), then try again.',
   'fail.title.key': 'The wallet did not accept this key',
   'fail.do.key': 'Check that the key is a full viewing key for the right network and copy it again in full.',
+  'fail.title.birthday': 'The birthday is above the current chain height',
+  'fail.do.birthday': 'That block does not exist yet. Enter the block height when the wallet was created (or a bit earlier) and scan again.',
   'fail.title.import': 'This file cannot be read',
   'fail.do.import': 'Select a UTF-8 JSON file containing an array of wallet transactions.',
   'fail.title.generic': 'Something went wrong during the scan',
@@ -132,7 +142,7 @@ const en = {
   'fees': 'Fees',
   'transfer': 'Internal transfer',
   'transfer.short': 'Internal',
-  'net': 'Net',
+  'net': 'Net result',
   'totals.missing': 'USD or {cur} rate missing for {n}. Each currency total includes only rows with a known rate.',
   'totals.missingUsd': 'USD rate missing for {n}. The USD total includes only rows with a known rate.',
   'totals.incomplete': 'Unknown fees ({n}). Check the marked payments against your wallet.',
@@ -162,6 +172,9 @@ const en = {
   'xl.amountUsd': 'Amount, USD',
   'xl.priceFiat': 'ZEC price, {cur}',
   'xl.amountFiat': 'Amount, {cur}',
+  'xl.balanceZec': 'Balance, ZEC',
+  'xl.feeUsd': 'Fee, USD',
+  'xl.feeFiat': 'Fee, {cur}',
   'xl.memo': 'Memo (payment purpose)',
   'xl.txid': 'Transaction ID',
   'xl.height': 'Block',
@@ -184,6 +197,9 @@ const en = {
   'col.incomeFiat': 'Income, {cur}',
   'col.expenseFiat': 'Expenses, {cur}',
   'col.fee': 'Fee, ZEC',
+  'row.height': 'block {n}',
+  'row.internalAmount': 'no balance change',
+  'row.internalHint': 'Moved to itself: change, pool migration or shielding. Not income or expense.',
   'col.memo': 'Memo',
   'col.pool': 'Pool',
   'col.balance': 'Balance, ZEC',
@@ -194,16 +210,19 @@ const en = {
   'row.typeAria': 'Type of this transaction',
   'row.copy': 'Copy txid',
   'row.copied': 'txid copied',
-  'total.row': 'Total for the period',
+  'total.row': 'Total before fees',
   'pool.mixed': 'mixed',
   'pool.unknown': 'unknown',
 
   'empty.title': 'No transactions found',
   'empty.why': 'Most often the birthday is later than the first payment of the wallet, or the key belongs to another network.',
   'empty.action': 'Change birthday',
+  'warn.negative': 'The running balance goes below zero. The birthday is probably too late, so some earlier income was not scanned.',
+  'warn.testnet': 'This is testnet: TAZ coins have no value. Money amounts use the ZEC rate for illustration only.',
   'empty.period': 'No transactions in this period.',
 
   'months.title': 'By month',
+  'months.undated': 'Undated (pending)',
   'col.month': 'Month',
   'col.incomeZec': 'Income, ZEC',
   'col.incomeUsd': 'Income, USD',
@@ -226,12 +245,12 @@ type Plural = Partial<Record<Intl.LDMLPluralRule, string>>;
 
 const ru: Dict = {
   'meta.title': 'Zcash Ledger: бухгалтерия по ключу просмотра',
-  'brand.tagline': 'Приватная бухгалтерия для shielded ZEC',
+  'brand.tagline': 'Приватная бухгалтерия для скрытых ZEC',
   'lang.label': 'Язык интерфейса',
 
-  'intro.eyebrow': 'Для shielded-кошельков Zcash',
+  'intro.eyebrow': 'Для скрытых (shielded) кошельков Zcash',
   'intro.chip.any': 'Любой кошелёк Zcash',
-  'intro.chip.ufvk': 'Unified viewing key',
+  'intro.chip.ufvk': 'Ключ просмотра (UFVK)',
   'intro.title': 'Бухгалтерский журнал по ключу просмотра Zcash',
   'intro.lead': 'Доходы, расходы и комиссии. Сдача отдельно от настоящих трат, мемо как назначение платежа, сумма в вашей валюте по курсу дня операции. Выгрузка CSV для бухгалтера.',
 
@@ -285,8 +304,8 @@ const ru: Dict = {
   'tax.csv': 'Excel',
   'tax.pdf': 'Печать / PDF',
   'tax.range': 'Подтверждённые операции · {dates} UTC',
-  'tax.excluded': 'Без даты или в ожидании подтверждения — {n}. Эти операции исключены.',
-  'tax.missing': 'Нет курса {cur} ({n}). Обновите файл курсов и откройте отчёт снова.',
+  'tax.excluded': 'Не вошли в сводку: {n} (без даты или ещё не подтверждены).',
+  'tax.missing': 'Нет курса {cur}: {n}. Встроенные курсы есть с 29 декабря 2024 по последнее обновление, более ранние дни остаются пустыми.',
   'tax.draft': 'Данные неполные. Прочерк означает, что для расчёта не хватает данных.',
   'tax.none': 'Для сводки нужны подтверждённые операции с датой.',
   'tax.rates': 'Дневная котировка Kraken × курс USD/KZT Нацбанка Казахстана (официальный источник или Frankfurter).',
@@ -304,14 +323,22 @@ const ru: Dict = {
   'err.seed': 'Это похоже на seed-фразу. Мы очистили поле. Никогда не вводите seed-фразу на сайтах.',
   'err.bdEmpty': 'Укажите высоту создания кошелька, например 2800000.',
   'err.bdNumber': 'Высота должна быть целым числом блоков, например 2800000.',
-  'err.bdLow': 'Высота не может быть меньше 419200 (начало shielded-платежей Sapling).',
+  'err.bdLow': 'Высота не может быть меньше 419200 (запуск скрытых платежей Sapling).',
   'err.bdHigh': 'Такого блока ещё нет. Сейчас сеть около высоты {tip}.',
 
   'progress.title': 'Сканирую блокчейн в вашем браузере',
   'progress.long': 'Это может занять несколько минут. Вкладку можно не закрывать и заниматься другим.',
   'progress.cancel': 'Отменить',
   'progress.cancelled': 'Ожидание остановлено. Сканирование кошелька может продолжиться в фоне.',
-  'progress.prices': 'Загружаем курсы…',
+  'progress.prices': 'Загружаю курсы…',
+  'progress.init': 'Загружаю криптографию Zcash…',
+  'progress.sync': 'Сканирую {blocks} блоков…',
+  'progress.syncTime': 'Сканирую {blocks} блоков… {s} с',
+  'progress.enhance': 'Загружаю полные транзакции для заметок и комиссий…',
+  'progress.read': 'Читаю историю…',
+  'progress.done': 'Найдено: {n}',
+  'progress.sample': 'Готовлю пример данных…',
+  'progress.file': 'Читаю файл…',
 
   'fail.title.network': 'Сервер блоков не отвечает',
   'fail.do.network': 'Проверьте интернет и нажмите «Повторить». Если не помогает, публичный сервер может быть недоступен: посмотрите пример данных.',
@@ -321,6 +348,8 @@ const ru: Dict = {
   'fail.do.isolation': 'Откройте сайт по ссылке из README (ему нужны особые заголовки безопасности) и попробуйте снова.',
   'fail.title.key': 'Кошелёк не принял этот ключ',
   'fail.do.key': 'Проверьте, что это полный ключ просмотра нужной сети, и скопируйте его ещё раз целиком.',
+  'fail.title.birthday': 'Birthday выше текущей высоты сети',
+  'fail.do.birthday': 'Такого блока ещё нет. Укажите высоту блока, когда кошелёк был создан (или чуть раньше), и сканируйте снова.',
   'fail.title.import': 'Не удалось прочитать файл',
   'fail.do.import': 'Выберите файл JSON в кодировке UTF-8 с массивом операций кошелька.',
   'fail.title.generic': 'Во время скана что-то пошло не так',
@@ -336,7 +365,7 @@ const ru: Dict = {
   'res.new': 'Новый скан',
   'net.main': 'mainnet',
   'net.test': 'testnet',
-  'sample.banner': 'Пример данных · Sample data',
+  'sample.banner': 'Пример данных',
   'sample.bannerText': 'Вымышленная дизайн-студия, курсы для примера. Вставьте настоящий ключ просмотра, чтобы увидеть свои операции.',
 
   'totals.title': 'Итоги за период',
@@ -347,18 +376,18 @@ const ru: Dict = {
   'fees': 'Комиссии',
   'transfer': 'Внутренний перевод',
   'transfer.short': 'Внутренний',
-  'net': 'Итого',
+  'net': 'Чистый результат',
   'totals.missing': 'Не хватает курса USD или {cur} ({n}). В итоги по каждой валюте вошли только операции с известным курсом.',
   'totals.missingUsd': 'Не хватает курса USD ({n}). В итог в USD вошли только операции с известным курсом.',
   'totals.incomplete': 'Комиссия неизвестна ({n}). Сверьте отмеченные операции с кошельком.',
-  'totals.transfers': 'Внутренние переводы (сдача, shielding): {n}, не считаются доходом или расходом.',
+  'totals.transfers': 'Переводы самому себе (сдача, перенос между пулами): {n}. Это не доход и не расход.',
 
   'filter.legend': 'Период',
   'filter.from': 'С',
   'filter.to': 'По',
   'filter.reset': 'Сбросить период',
   'preset.month': 'Этот месяц',
-  'preset.quarter': 'Квартал',
+  'preset.quarter': 'Этот квартал',
   'preset.year': 'Этот год',
   'preset.all': 'Всё время',
   'preset.label': 'Быстрый выбор периода',
@@ -377,6 +406,9 @@ const ru: Dict = {
   'xl.amountUsd': 'Сумма, USD',
   'xl.priceFiat': 'Курс ZEC, {cur}',
   'xl.amountFiat': 'Сумма, {cur}',
+  'xl.balanceZec': 'Остаток, ZEC',
+  'xl.feeUsd': 'Комиссия, USD',
+  'xl.feeFiat': 'Комиссия, {cur}',
   'xl.memo': 'Назначение платежа (memo)',
   'xl.txid': 'ID транзакции',
   'xl.height': 'Блок',
@@ -399,6 +431,9 @@ const ru: Dict = {
   'col.incomeFiat': 'Доход, {cur}',
   'col.expenseFiat': 'Расходы, {cur}',
   'col.fee': 'Комиссия, ZEC',
+  'row.height': 'блок {n}',
+  'row.internalAmount': 'баланс не меняется',
+  'row.internalHint': 'Перевод самому себе: сдача, перенос между пулами или защита средств. Доходом или расходом не считается.',
   'col.memo': 'Назначение платежа',
   'col.pool': 'Пул',
   'col.balance': 'Баланс, ZEC',
@@ -409,16 +444,19 @@ const ru: Dict = {
   'row.typeAria': 'Тип этой операции',
   'row.copy': 'Копировать txid',
   'row.copied': 'txid скопирован',
-  'total.row': 'Итого за период',
+  'total.row': 'Итого до комиссий',
   'pool.mixed': 'смешанный',
   'pool.unknown': 'неизвестно',
 
   'empty.title': 'Операций не найдено',
   'empty.why': 'Чаще всего birthday указан позже первой операции кошелька или ключ от другой сети.',
   'empty.action': 'Изменить birthday',
+  'warn.negative': 'Остаток где-то уходит ниже нуля. Скорее всего, birthday слишком поздний и часть ранних поступлений не попала в скан.',
+  'warn.testnet': 'Это testnet: монеты TAZ ничего не стоят. Суммы в валюте посчитаны по курсу ZEC только для наглядности.',
   'empty.period': 'За этот период операций нет.',
 
   'months.title': 'По месяцам',
+  'months.undated': 'Без даты (в ожидании)',
   'col.month': 'Месяц',
   'col.incomeZec': 'Доход, ZEC',
   'col.incomeUsd': 'Доход, USD',
@@ -505,7 +543,7 @@ export function fmtUsd(n: number | null): string {
   if (n == null) return '—';
   return new Intl.NumberFormat(locale(), {
     style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
-  }).format(n);
+  }).format(n).replace('-', '−');
 }
 
 /** "1 234 567,50 ₸" in ru, "€1,234.50" in en. Any ISO 4217 code. */
@@ -513,7 +551,7 @@ export function fmtFiat(n: number | null, currency: string): string {
   if (n == null) return '—';
   return new Intl.NumberFormat(locale(), {
     style: 'currency', currency, currencyDisplay: 'narrowSymbol',
-  }).format(n);
+  }).format(n).replace('-', '−'); // same minus sign as ZEC amounts
 }
 
 export const fmtKzt = (n: number | null): string => fmtFiat(n, 'KZT');
@@ -528,8 +566,10 @@ export function fmtDate(isoDay: string): string {
   return current === 'ru' ? out.replace(/\s*г\.$/, '') : out; // "19 дек. 2026" (G5)
 }
 
-/** "2026-12" → "дек. 2026 г." / "Dec 2026". */
+/** "2026-12" → "Декабрь 2026" / "December 2026". */
 export function fmtMonth(ym: string): string {
   const d = new Date(`${ym}-01T00:00:00Z`);
-  return new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
+  const out = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
+  // ru: "Октябрь 2026", not "октябрь 2026 г."
+  return current === 'ru' ? out.replace(/\s*г\.$/, '').replace(/^./, (c) => c.toUpperCase()) : out;
 }

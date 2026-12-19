@@ -188,9 +188,10 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
 .tile {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  container-type: inline-size; /* amounts shrink to fit instead of breaking mid-number */
 }
 .tile .label { font-size: 14px; color: var(--muted); font-weight: 600; }
-.tile .zec { font: 600 20px/1.3 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile .zec { font: 600 20px/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile .zec .unit { font: 600 14px/1 var(--sans); color: var(--ink-2); }
 .tile .fiat { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tile .fiat.kzt { color: var(--ink); font-weight: 600; }
@@ -275,11 +276,12 @@ button.primary:focus-visible { outline: 2px solid var(--gold-deep); outline-offs
 .cur-code { font-weight: 700; letter-spacing: .02em; }
 .cur-name { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .cur-list {
-  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: max(100%, 320px);
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: max(100%, 360px); max-width: calc(100vw - 32px);
   max-height: min(420px, 60vh); overflow: auto; margin: 0; padding: 6px; list-style: none;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 8px 24px rgba(16, 24, 40, .12);
 }
+.cur-list .cur-name { white-space: normal; overflow: visible; } /* "Британский фунт стерлингов" in full */
 .cur-option { padding: 8px 10px; border-radius: 10px; cursor: pointer; }
 .cur-option.active { background: var(--press); }
 .cur-option[aria-selected="true"] .cur-sym { background: var(--gold); color: var(--ink); }
@@ -338,7 +340,7 @@ tr.incomplete td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 .months { margin-top: 24px; }
 .months h2 { margin-bottom: 12px; }
 
-.tile .kzt { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile .kzt { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tax { margin-top: 32px; padding-top: 24px; border-top: 2px solid var(--ink); }
 .tax-heading, .tax-footer {
   display: flex; align-items: center; justify-content: space-between;
@@ -400,10 +402,10 @@ button.primary:focus-visible { outline-color: var(--ink); }
 
 .banner { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); }
 .report > h2, .months h2 { font-size: 28px; }
-.tile .zec { font-size: 24px; }
+.tile .zec { font-size: min(24px, 9.5cqi); }
 .tile.net { background: var(--night); border: 0; box-shadow: inset 0 3px 0 var(--gold); }
 .tile.net .label, .tile.net .fiat, .tile.net .fiat.kzt, .tile.net .zec .unit { color: #fff; }
-.tile.net .zec { font-size: 34px; color: var(--gold); }
+.tile.net .zec { font-size: min(34px, 9.5cqi); color: var(--gold); }
 thead th { background: #f1f4f7; }
 /* Pinned "Total for period" row: dark like the Total tile, so it never reads as overlapping the last row. */
 tfoot th, tfoot td { background: var(--night); color: #fff; border-top: 0; box-shadow: 0 -10px 18px -6px rgba(15, 26, 36, 0.25); }
@@ -418,8 +420,8 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
 }
 @media (max-width: 760px) {
   .report > h2:first-child { font-size: 28px; }
-  .tile .zec { font-size: 18px; }
-  .tile.net .zec { font-size: 26px; }
+  .tile .zec { font-size: min(18px, 9.5cqi); }
+  .tile.net .zec { font-size: min(26px, 9.5cqi); }
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .tile.net { grid-column: 1 / -1; }
   .intro { padding-top: 24px; }
@@ -471,7 +473,8 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
   th, td { height: auto; padding: 4px 6px; font-size: 12px; }
   .tax .actions, .tax-switch { display: none; }
   .tax .table-wrap { max-height: none; }
-  .tax thead th { position: static; }
+  thead th, tfoot th, tfoot td { position: static; }
+  tfoot { display: table-row-group; } /* printed once at the end, never over the first row of a page */
   .tax tr, .tax-footer, .tax .notice { break-inside: avoid; }
   .tax .num { white-space: normal; overflow-wrap: anywhere; }
   .tax th:first-child { min-width: 0; }
@@ -512,4 +515,11 @@ tfoot .fiat-pair > .muted { color: #c9d3dc; }
 @supports not selector(::-webkit-scrollbar) {
   html, .table-wrap, .cur-list { scrollbar-width: thin; scrollbar-color: #c5ced8 transparent; }
   html:hover, .table-wrap:hover, .cur-list:hover { scrollbar-color: #a9b4c0 transparent; }
+}
+.txid + .height { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+/* Touch screens: presets get a full 44px target. Narrow phones: dates one under the other, never clipped. */
+@media (pointer: coarse) { .preset { min-height: 44px; padding: 0 16px; } }
+@media (max-width: 400px) {
+  .period .tool-row { grid-template-columns: minmax(0, 1fr); }
+  .period .dash { display: none; }
 }

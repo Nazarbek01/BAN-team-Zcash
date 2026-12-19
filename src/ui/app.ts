@@ -163,12 +163,18 @@ export function mountApp(root: HTMLElement) {
     syncForget();
     updateEstimate();
   });
-  keyInput.addEventListener('blur', () => { if (keyPresent()) validateKey(); });
+  // Moving straight to "Scan" validates on submit: an error shown on blur would push the button
+  // down under the pointer and swallow the click.
+  const toScan = (e: FocusEvent) => !!scanBtn && e.relatedTarget === scanBtn;
+  keyInput.addEventListener('blur', (e) => { if (keyPresent() && !toScan(e)) validateKey(); });
   bdInput.addEventListener('input', () => {
     if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
     updateEstimate();
   });
-  bdInput.addEventListener('blur', () => { if (bdInput.value.trim()) validateBirthday(keyNetwork()); });
+  // No key yet: check against testnet, whose heights are higher, so a testnet birthday is not called "future".
+  bdInput.addEventListener('blur', (e) => {
+    if (bdInput.value.trim() && !toScan(e)) validateBirthday(keyPresent() ? keyNetwork() : 'test');
+  });
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];
     fileInput.value = '';
@@ -221,7 +227,7 @@ export function mountApp(root: HTMLElement) {
     progressEl?.scrollIntoView({ block: 'nearest' });
     const onProgress = (p: ScanProgress) => {
       if (id !== runId || !busy) return;
-      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: p.message };
+      busy = { pct: p.ratio != null ? Math.round(p.ratio * 100) : null, message: progressText(p, source) };
       paintProgress();
     };
 
@@ -351,13 +357,13 @@ export function mountApp(root: HTMLElement) {
 
     const eye = h('button', {
       type: 'button', class: 'eye', 'aria-controls': 'ufvk', 'aria-pressed': String(keyVisible),
-      'aria-label': t(keyVisible ? 'key.hideAria' : 'key.showAria'),
+      // One stable name plus aria-pressed: screen readers say "Show the key, pressed" once, not twice.
+      'aria-label': t('key.showAria'),
       onclick: () => {
         keyVisible = !keyVisible;
         applyKeyMask();
         eye.replaceChildren(icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
         eye.setAttribute('aria-pressed', String(keyVisible));
-        eye.setAttribute('aria-label', t(keyVisible ? 'key.hideAria' : 'key.showAria'));
       },
     }, icon(keyVisible ? 'eyeOff' : 'eye'), h('span', {}, t(keyVisible ? 'key.hide' : 'key.show')));
     applyKeyMask();
@@ -487,7 +493,10 @@ export function mountApp(root: HTMLElement) {
       f.keyErased ? h('p', { class: 'hint' }, t('fail.keyErased')) : null,
       f.detail ? h('details', { class: 'more' }, h('summary', {}, t('fail.details')), h('pre', { class: 'mono' }, f.detail)) : null,
       h('div', { class: 'form-actions' },
-        h('button', {
+        f.kind === 'birthday' ? h('button', {
+          type: 'button', class: 'secondary', onclick: () => { bdInput.focus(); bdInput.select(); },
+        }, t('empty.action')) : null,
+        f.kind === 'birthday' ? null : h('button', {
           type: 'button', class: 'secondary',
           onclick: () => {
             if (lastSource === 'webzjs') submit();
@@ -551,17 +560,19 @@ export function mountApp(root: HTMLElement) {
     const onFilter = () => {
       filter.from = from.value; filter.to = to.value; syncBounds(); markPreset(); paintReport();
     };
-    // A typed year like 231312 is accepted by the browser: pull it back into range, and keep "to" >= "from".
-    from.addEventListener('change', () => {
-      from.value = clamp(from.value);
-      if (from.value && to.value && from.value > to.value) to.value = from.value;
-      onFilter();
-    });
-    to.addEventListener('change', () => {
-      to.value = clamp(to.value);
-      if (from.value && to.value && to.value < from.value) from.value = to.value;
-      onFilter();
-    });
+    // While someone types a year, the browser reports half-typed dates (0002-10-03, 20261-…).
+    // Apply only dates already in range; fix anything else when the field loses focus.
+    const commit = (input: HTMLInputElement, other: HTMLInputElement, isFrom: boolean, typing: boolean) => {
+      const v = input.value;
+      if (typing && v && clamp(v) !== v) return;
+      input.value = clamp(v);
+      if (input.value && other.value && (isFrom ? input.value > other.value : input.value < other.value)) other.value = input.value;
+      if (from.value !== filter.from || to.value !== filter.to) onFilter();
+    };
+    from.addEventListener('change', () => commit(from, to, true, document.activeElement === from));
+    to.addEventListener('change', () => commit(to, from, false, document.activeElement === to));
+    from.addEventListener('blur', () => commit(from, to, true, false));
+    to.addEventListener('blur', () => commit(to, from, false, false));
     syncBounds();
     markPreset();
 
@@ -652,8 +663,10 @@ export function mountApp(root: HTMLElement) {
     const report = periodReport(d);
     const nIncomplete = report.rows.filter(r => !r.complete).length;
     const unknownFees = report.rows.filter(r => r.missingFee).length;
+    // A late birthday misses early income, so the balance dips below zero somewhere: say so.
+    const negative = report.rows.some((r) => r.balanceZec < 0);
     const reversed = filter.from && filter.to && filter.from > filter.to;
-    toolbarEl.querySelector('button.primary')!.toggleAttribute('disabled', !report.rows.length);
+    toolbarEl.querySelectorAll('button.primary').forEach((b) => b.toggleAttribute('disabled', !report.rows.length));
 
     if (!d.txs.length) {
       reportEl.replaceChildren(emptyState());
@@ -664,10 +677,16 @@ export function mountApp(root: HTMLElement) {
     const anchor = toolbarEl.isConnected ? toolbarEl.getBoundingClientRect().top : null;
     const oldHeight = el.offsetHeight;
     el.style.minHeight = `${oldHeight}px`;
+    // Re-inserting the toolbar drops focus to <body>: remember what had it and give it back.
+    const focused = document.activeElement instanceof HTMLElement && toolbarEl.contains(document.activeElement)
+      ? document.activeElement : null;
     el.replaceChildren(
       h('h2', { id: 'results-title', tabindex: '-1' }, t('totals.title')),
       nIncomplete ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.partial', { n: plural('row', nIncomplete) }))) : h('span', { hidden: true }),
       unknownFees ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('totals.incomplete', { n: plural('row', unknownFees) }))) : h('span', { hidden: true }),
+      d.source === 'webzjs' && d.network === 'test' ? h('p', { class: 'notice' }, icon('warn'), h('span', {}, t('warn.testnet'))) : h('span', { hidden: true }),
+      negative && d.source === 'webzjs' ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, t('warn.negative'), ' ',
+        h('button', { type: 'button', class: 'text', onclick: editBirthday }, t('empty.action')))) : h('span', { hidden: true }),
       tiles(report),
       toolbarEl,
       report.rows.length ? taxStatement(report.rows, report.currency, grouping, d.source === 'sample', value => {
@@ -686,6 +705,7 @@ export function mountApp(root: HTMLElement) {
       if (shift) window.scrollTo({ top: window.scrollY + shift, behavior: 'instant' });
     }
     settleHeight(el, oldHeight);
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     if (focusTxid) reportEl.querySelector<HTMLElement>(`select[data-txid="${CSS.escape(focusTxid)}"]`)?.focus();
   }
 
@@ -713,12 +733,13 @@ export function mountApp(root: HTMLElement) {
     const headers = {
       date: t('xl.date'), type: t('xl.type'), amount_zec: t('xl.amountZec'), fee_zec: t('xl.feeZec'),
       price_usd: t('xl.priceUsd'), amount_usd: t('xl.amountUsd'), price_fiat: t('xl.priceFiat'),
-      amount_fiat: t('xl.amountFiat'), memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
+      amount_fiat: t('xl.amountFiat'), balance_zec: t('xl.balanceZec'), fee_usd: t('xl.feeUsd'), fee_fiat: t('xl.feeFiat'), memo: t('xl.memo'), txid: t('xl.txid'), height: t('xl.height'),
       pool: t('xl.pool'), status: t('xl.status'), complete: t('xl.complete'), price_provisional: t('xl.provisional'),
     };
     const values = {
       income: t('income'), expense: t('expense'), transfer: t('transfer'), fee: t('fee'),
       confirmed: t('xl.confirmed'), pending: t('xl.pending'), yes: t('xl.yes'), no: t('xl.no'), total: t('xl.total'),
+      ...Object.fromEntries(Object.entries(POOL_NAME).map(([k, v]) => [k, v.includes('.') ? t(v as Key) : v])),
     };
     download(name, toXlsx(ledgerSheet(report, { sheet: t('xl.sheet'), headers, values })),
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -752,7 +773,7 @@ export function mountApp(root: HTMLElement) {
   function ledgerTable(r: PricedReport) {
     const cols: [Key, string][] = [
       ['col.date', ''], ['col.type', ''], ['col.amount', 'num'], ['col.fiat', 'num'], ['col.fee', 'num'],
-      ['col.memo', ''], ['col.txid', ''],
+      ['col.balance', 'num'], ['col.memo', ''], ['col.txid', ''],
     ];
     const cur = fiatLabel(r.currency);
     const head = h('tr', {}, ...cols.map(([k, cls]) => h('th', { scope: 'col', class: cls }, t(k, { cur }))));
@@ -766,6 +787,7 @@ export function mountApp(root: HTMLElement) {
       h('td', { class: 'num mono' }, fmtZec(x.incomeZec - x.expenseZec, true)),
       h('td', { class: 'num' }, fiatCell(Math.round((x.incomeFiat - x.expenseFiat) * 100) / 100, Math.round((x.incomeUsd - x.expenseUsd) * 100) / 100, r.currency)),
       h('td', { class: 'num mono' }, fmtZec(x.feesZec)),
+      h('td', { class: 'num mono' }, fmtZec(x.netZec)),
       h('td', { colspan: '2' }),
     );
     return h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': t('journal.title') },
@@ -801,15 +823,18 @@ export function mountApp(root: HTMLElement) {
         !row.complete ? h('div', {}, h('span', { class: 'badge warn' }, t('row.partial'))) : null),
       h('td', {}, h('div', { class: 'type-cell' }, select,
         h('span', { class: 'pool' }, `${t('col.pool')}: ${poolName.includes('.') ? t(poolName as Key) : poolName}`))),
-      h('td', { class: 'num mono amount' }, fmtZec(row.amountZec, true)),
+      h('td', { class: 'num mono amount' }, row.category === 'transfer' && row.amountZec === 0
+        ? h('span', { class: 'muted', title: t('row.internalHint') }, t('row.internalAmount')) : fmtZec(row.amountZec, true)),
       h('td', { class: 'num' }, fiatCell(row.amountFiat, row.amountUsd, currency),
         row.provisionalPrice ? h('div', {}, h('span', { class: 'badge warn' }, t('price.provisional'))) : null,
         row.date && row.priceFiat == null && (row.amountZec || row.feeZec)
           ? h('div', {}, h('span', { class: 'badge warn' }, t('row.noRate', { cur: currency }))) : null),
       h('td', { class: 'num mono muted' },
         row.missingFee ? h('span', { class: 'badge warn' }, t('row.feeUnknown')) : row.feeKnown ? fmtZec(row.feeZec) : '—'),
+      h('td', { class: 'num mono balance' }, fmtZec(row.balanceZec)),
       h('td', { class: 'memo' }, memoCell(row.memo)),
-      h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy)),
+      h('td', { class: 'nowrap' }, h('div', { class: 'txid' }, h('span', { class: 'mono', title: row.txid }, short), copy),
+        row.height != null ? h('div', { class: 'height' }, t('row.height', { n: String(row.height) })) : null),
     );
   }
 
@@ -827,20 +852,35 @@ export function mountApp(root: HTMLElement) {
   }
 
   function months(r: PricedReport) {
-    if (!r.byMonth.length) return null;
+    // Undated rows (usually pending) get their own line, so months add up to the totals above.
+    const undated = r.rows.filter((row) => !row.date);
+    const rows: { month: string; incomeZec: number; expenseZec: number; feesZec: number; incomeFiat: number; incomeUsd: number;
+      expenseFiat: number; expenseUsd: number; missingPrices: number; missingFiatPrices: number }[] = [...r.byMonth];
+    if (undated.length) {
+      const sum = (pick: (row: PricedRow) => number) => undated.reduce((n, row) => n + pick(row), 0);
+      rows.push({
+        month: '', incomeZec: sum((x) => (x.category === 'income' ? x.amountZec : 0)),
+        expenseZec: sum((x) => (x.category === 'expense' ? -x.amountZec : 0)), feesZec: sum((x) => x.feeZec),
+        incomeFiat: 0, incomeUsd: 0, expenseFiat: 0, expenseUsd: 0, missingPrices: undated.length, missingFiatPrices: undated.length,
+      });
+    }
+    if (!rows.length) return null;
+    // "—" instead of 0,00 when the month has rows but none of them has a rate.
+    const known = (v: number, missing: number) => (missing > 0 && v === 0 ? null : v);
     const cols: Key[] = ['col.month', 'col.incomeZec', 'col.incomeFiat', 'col.expenseZec', 'col.expenseFiat', 'col.feesZec'];
     const cur = fiatLabel(r.currency);
-    return h('section', { class: 'months', 'aria-labelledby': 'months-title' },
+    // Only the scrollable table is a named region; a second landmark with the same name confuses screen readers.
+    return h('section', { class: 'months' },
       h('h2', { id: 'months-title' }, t('months.title')),
       h('div', { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'months-title' },
         h('table', {},
           h('thead', {}, h('tr', {}, ...cols.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t(c, { cur }))))),
-          h('tbody', {}, ...r.byMonth.map((m) => h('tr', {},
-            h('th', { scope: 'row' }, fmtMonth(m.month)),
+          h('tbody', {}, ...rows.map((m) => h('tr', {},
+            h('th', { scope: 'row' }, m.month ? fmtMonth(m.month) : t('months.undated')),
             h('td', { class: 'num mono' }, fmtZec(m.incomeZec)),
-            h('td', { class: 'num' }, fiatCell(m.incomeFiat, m.incomeUsd, r.currency)),
+            h('td', { class: 'num' }, fiatCell(known(m.incomeFiat, m.missingFiatPrices), known(m.incomeUsd, m.missingPrices), r.currency)),
             h('td', { class: 'num mono' }, fmtZec(m.expenseZec)),
-            h('td', { class: 'num' }, fiatCell(m.expenseFiat, m.expenseUsd, r.currency)),
+            h('td', { class: 'num' }, fiatCell(known(m.expenseFiat, m.missingFiatPrices), known(m.expenseUsd, m.missingPrices), r.currency)),
             h('td', { class: 'num mono muted' }, fmtZec(m.feesZec)),
           ))),
         ),
@@ -974,4 +1014,24 @@ function settleHeight(el: HTMLElement, oldHeight: number) {
     { duration: 320, easing: 'cubic-bezier(.3,.7,.2,1)' });
   anim.finished.then(() => { el.style.minHeight = ''; }, () => { el.style.minHeight = ''; });
   el.style.minHeight = '';
+}
+
+/**
+ * Scanner progress in the page language. The scanners speak English; we only trust their
+ * stage and the numbers in the message, never show the raw text.
+ */
+function progressText(p: ScanProgress, source: string): string {
+  if (p.message === t('progress.prices')) return p.message;
+  const nums = (p.message.match(/\d[\d,  ]*/g) ?? []).map((x) => Number(x.replace(/[^\d]/g, '')));
+  switch (p.stage) {
+    case 'init': return source === 'sample' ? t('progress.sample') : source === 'import' ? t('progress.file') : t('progress.init');
+    case 'syncing':
+      if (source === 'sample') return t('progress.sample');
+      if (nums.length >= 2) return t('progress.syncTime', { blocks: fmtInt(nums[0]), s: fmtInt(nums[1]) });
+      return nums.length ? t('progress.sync', { blocks: fmtInt(nums[0]) }) : t('progress.init');
+    case 'enhancing': return t('progress.enhance');
+    case 'reading': return source === 'import' ? t('progress.file') : source === 'sample' ? t('progress.sample') : t('progress.read');
+    case 'done': return nums.length ? t('progress.done', { n: plural('tx', nums[0]) }) : t('progress.read');
+    default: return t('progress.init');
+  }
 }
