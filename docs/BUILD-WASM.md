@@ -50,10 +50,5 @@ git push -u origin feat/chain
 - `error: linking with ... clang` / `unable to create target wasm32`: Apple clang не умеет wasm32.
   Запустить так: `export CC_wasm32_unknown_unknown=$(brew --prefix llvm)/bin/clang AR_wasm32_unknown_unknown=$(brew --prefix llvm)/bin/llvm-ar` и повторить.
 - Ошибка компиляции в `bindgen/wallet.rs` или `transaction_history.rs`: это наш патч.
-  Скопируйте **весь** текст ошибки в чат проекта — Claude исправит патч.
+  Исправьте код в `.webzjs-build/`, затем обновите патч: `cd .webzjs-build && git diff > ../webzjs/ledger.patch`.
 - `git apply` не применился: удалите папку `.webzjs-build/` и запустите снова.
-
-## Промпт для вашего Claude Code
-> Прочитай AGENTS.md и docs/BUILD-WASM.md. Выполни шаги 1–3 на этом Mac. Если сборка Rust
-> падает на нашем патче (webzjs/ledger.patch), исправь код в .webzjs-build, затем обнови
-> патч командой `cd .webzjs-build && git diff > ../webzjs/ledger.patch`. Не трогай другие файлы.
