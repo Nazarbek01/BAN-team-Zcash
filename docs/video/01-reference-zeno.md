@@ -40,14 +40,18 @@ scene changes. Stills: `reference/` (the number after `t` is the second).
 
 ## What we take, what we change
 
+Important: our site has its own design, **"Saldo"** (white paper, black ink, thin rules,
+Golos Text, Zcash yellow only as a highlighter). We take Zeno's **structure, pace and camera
+work**, not its glossy look (glass, glow, gradients). Our frames must look like our site.
+
 | Take | Change |
 |---|---|
-| Cinematic AI intro with a slit of golden light (Zcash gold fits perfectly) | Our intro ends on our gold coin logo, not a curtain |
-| Manifesto words one at a time | Our words: "Shielded money." "Real books." "Nothing leaves your device." |
-| Chapter header + pager on every product scene | Pager reads `ZCASH LEDGER ● 01 … 06`, our accent is Zcash gold `#f4b728` |
-| Window mockup, slow push-ins, coloured outlines, dark toasts | Our screenshots (journal, totals, KZT, Excel) |
+| Cinematic AI intro with a slit of golden light (Zcash yellow fits perfectly) | The light floods into a white sheet of paper with a ledger rule; ends on our coin logo |
+| Manifesto words one at a time | Our words, in Golos Text ink on paper: "Shielded money." "Real books." "Nothing leaves your device." |
+| Chapter header + pager on every product scene | Pager reads `ZCASH LEDGER 01 … 06`; a 1 px ink rule under each header, like the site's sections |
+| Window mockup, slow push-ins, coloured outlines, dark toasts | Square window (1 px ink border, no shadow); callouts are a yellow highlighter sweep or a 2 px ink box, toasts are small ink labels |
 | Dark "live captured run" with PASS lines | Ours is the real **DevTools → Network** panel during a scan: proof that the key never leaves the browser |
-| Proof screen with big numbers | Our real numbers (see 02-script.md, scene 7) |
-| Dark outro with links and the event line | Same, with our site and repo |
+| Proof screen with big numbers | Our real numbers on ink with one white ledger rule, no glow (02-script.md, scene 7) |
+| Dark outro with links and the event line | Ours ends on white paper like the top of the site, with our headline, site and repo |
 | — | **We add an English voice-over and subtitles.** Zeno could rely on visuals; our story (a freelancer, an accountant, a viewing key) needs words, and judges score Usefulness. |
 | 77 s | We use about 2:50 of the 3:00 allowed, but keep the same pace: no scene longer than 25 s, a new visual every 3–5 s |

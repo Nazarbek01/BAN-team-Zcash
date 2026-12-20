@@ -29,31 +29,35 @@ file at **16:00 Astana**, post by **18:00 Astana** at the latest.
 
 `docs/video/screens/` (all safe, no key):
 
-| File | Size | Use in scene | Content |
-|---|---|---|---|
-| `start-screen-en.png` | 2880×1800 (2×) | 2 | Start page in English, empty key field |
-| `sample-full-page-en.png` | 2880×4180 (2×) | 4 | Whole report page on *Sample data*, includes the `⇄ Internal` row |
-| `mainnet-1-totals-usd.png` | 1538×375 | 5 | Totals tiles, USD (real mainnet) |
-| `mainnet-2-tax-summary-usd.png` | 1538×369 | spare | Tax summary, USD |
-| `mainnet-3-journal-usd.png` | 1538×369 | 4 | Transaction journal, USD (2 real payments) |
-| `mainnet-4-currency-menu.png` | 1512×785 | 5 | Currency menu open |
-| `mainnet-5-totals-kzt.png` | 1512×785 | 5 | Totals in tenge + controls |
-| `mainnet-6-tax-summary-kzt.png` | 1538×388 | 5 | Tax summary, KZT |
-| `mainnet-7-journal-kzt.png` | 1538×388 | spare | Journal, KZT + USD |
-| `excel-journal.png` | 1363×286 | 6 | Excel export, journal sheet (sample data) |
-| `excel-tax.png` | 1348×143 | 6 | Excel export, tax sheet |
+All site screenshots show the current **"Saldo" design** (live commit 24dac09), English UI,
+taken at 2× (3840 px wide for a 1920 window), so they stay sharp up to 2× zoom.
 
-The `mainnet-*` crops are only ~1500 px wide: they stay sharp up to about **1.25× zoom** in a
-1920 frame. For bigger push-ins (scene 4 and the count-up in scene 5), rebuild those parts as
-HTML in the stage page with the exact same values and the site's look (fonts, colours, column
-order). Real values are listed in 02-script.md and here:
+| File | Use in scene | Content |
+|---|---|---|
+| `start-en-1920.png` | 2 | Start page as seen in a 1920×1080 window: headline, key field (placeholder only), example transaction |
+| `start-en-full.png` | 2, 3 | Whole start page including the *Who sees what* diagram |
+| `hero-change-example.png` | 4 | The example breakdown: Note spent, **Change, not income** (yellow), Left the wallet, Expense, Network fee, Total in the books |
+| `who-sees-what.png` | 3 | Block server → Your browser ← Rates, with who sees what |
+| `sample-ledger-en-1920.png` | 4 | Ledger on *Sample data*, first screen, with the open *How it was counted* breakdown |
+| `sample-ledger-en-full.png` | 4, 5 | Whole ledger page on *Sample data*, incl. the `Internal` row, totals block, pending, open *Tax summary* |
+| `sample-currency-menu.png` | 5 | Currency list open (USD, EUR, GBP, RUB, KZT, UAH, TRY, INR…) |
+| `sample-ledger-kzt-1920.png` | 5 | Ledger in tenge (KZT on top, USD under it) |
+| `sample-ledger-kzt-full.png` | 5 | Whole ledger page in tenge |
+| `excel-journal.png` | 6 | Excel export, journal sheet (sample data) |
+| `excel-tax.png` | 6 | Excel export, tax sheet |
+| `mainnet-*.png` | 4, 5 | **Coming:** real mainnet ledger in the new design (being re-taken). Until they land, rebuild the mainnet rows in HTML with the values below |
+
+Sample-data shots must keep the *Sample data* banner visible (or a small `Sample data` label).
+For push-ins beyond 2× and for the count-up in scene 5, rebuild those parts as HTML in the
+stage page with exactly the same values and the site's look (05-style-and-craft.md).
+Real values are listed in 02-script.md and here:
 
 | | ZEC | USD | KZT |
 |---|---|---|---|
 | Income, 19 Dec 2026, memo `for something`, pool Ironwood, block 3693867, txid `1f5b…a2f2` | +0.01550000 | $10.63 | ₸4,920.71 |
 | Expense, 19 Dec 2026, memo `Оплата за дизайн`, pool Ironwood, block 3693878, txid `223d…ef70` | −0.00100000 | $0.69 | ₸317.47 |
 | Fee (paid by this wallet) | 0.00002000 | $0.01 | ₸6.35 |
-| Net result | 0.01448000 | $9.93 | ₸4,596.89 |
+| Net for the period | +0.01448000 | $9.93 | ₸4,596.89 |
 
 Other materials: logo `public/logo.svg` (repo root), live site https://ban-team-zcash.netlify.app,
 reference stills in `docs/video/reference/`.
@@ -124,7 +128,8 @@ that look: one HTML page that plays all the scenes by itself, recorded with OBS.
 Ask GPT Astra to build `stage.html` with this spec:
 
 - One file, plain HTML + CSS + a little JavaScript. No frameworks, no build step, no internet:
-  fonts and images are local files next to it.
+  fonts and images are local files next to it. Font: **Golos Text** (Google Fonts); colours:
+  the tokens in 05-style-and-craft.md §2, copied from the site's `src/style.css`.
 - Canvas exactly **1920×1080**, `body { margin:0; overflow:hidden; background:#000 }`.
   Open it in Chrome full screen (F11) on a 1920×1080 display, or in a 1920×1080 window.
 - Scenes as `<section>` elements; a timeline object lists each scene's start and length in
@@ -134,15 +139,16 @@ Ask GPT Astra to build `stage.html` with this spec:
 - Scene 0 is a placeholder (black) because the intro footage is added in the editor. The page
   can also show the intro text and logo on top if we want to composite in the editor.
 - Shared components (styles in 05-style-and-craft.md):
-  - chapter header (label with dot, headline, grey line) and chapter pager top right;
-  - browser window mockup (three dots, address `ban-team-zcash.netlify.app`, 14 px radius,
-    soft shadow) holding a screenshot or an HTML rebuild;
+  - chapter header (label, headline, grey line, 1 px ink rule under it) and the chapter
+    pager top right;
+  - browser window mockup (1 px ink border, radius 4 px, no shadow, three small grey circles,
+    address `ban-team-zcash.netlify.app`) holding a screenshot or an HTML rebuild;
   - "camera": a wrapper with `transform: translate() scale()` animated by the clock with an
     ease-in-out curve, so push-ins and pans are smooth;
-  - callout: an absolutely positioned outline (2 px, 10 px radius, glow) with colour variants
-    green / red / gold / blue, drawn in by fading + scaling from 1.04 to 1.0;
-  - toast: dark pill with a coloured dot and caps monospace text;
-  - count-up number (ZEC with 8 decimals, monospace, right aligned);
+  - callouts as in 05-style-and-craft.md §5: yellow highlighter sweep, 2 px ink box
+    (radius 4 px), small ink toast; no glow;
+  - count-up number in the site's style (Golos Text, tabular figures, ZEC with 8 decimals,
+    trailing zeros dimmed, right aligned);
   - PASS line list and the green result bar (scene 3);
   - node diagram with moving dots (SVG `stroke-dashoffset` or dots on a path) for scene 3.
 - Leave a 1080×560 dark area in scene 3's right panel where the DevTools recording will be

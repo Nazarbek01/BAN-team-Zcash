@@ -14,7 +14,7 @@ squeeze the scene.
 | VO-01 | 1 | 0:13 | 17 s | Aigerim is a freelancer in Almaty. Her clients pay her in shielded ZEC. Her accountant needs every payment in tenge, on the day it arrived. A seed phrase could spend her money. A wallet export can't tell change from income. But a viewing key can see, and never spend. |
 | VO-02 | 2 | 0:33 | 12 s | Zcash Ledger is just a website. She pastes the viewing key, sets the wallet's birthday block, and presses Scan. Any Zcash wallet works. |
 | VO-03 | 3 | 0:47 | 21 s | The scan runs inside her browser. We compiled librustzcash to WebAssembly with WebZjs, and patched it to read memos, outgoing payments and fees. The server only hands out blocks. Open DevTools and check: the key never leaves the device. |
-| VO-04 | 4 | 1:11 | 22 s | Seconds later, she has real books. Income, expense and fee on separate lines, with the pool and block for each. The memo becomes the invoice reference. Change is booked as an internal transfer, never as income. These are real mainnet payments, and they match the wallet to the zatoshi. |
+| VO-04 | 4 | 1:11 | 22 s | Seconds later, she has real books. Here, two and a half ZEC left the wallet, but most of it came back as change. Change is not income. In the books it is one expense and one network fee. The memo becomes the invoice reference, and real mainnet payments match the wallet to the zatoshi. |
 | VO-05 | 5 | 1:35 | 14 s | Every payment is valued at that day's rate, in dollars or in tenge. Monthly and yearly totals are ready for the tax return. |
 | VO-06 | 6 | 1:53 | 11 s | One click, and the accountant gets Excel or CSV, with totals that match the screen. No account, no server, no database. |
 | VO-07 | 7 | 2:07 | 11 s | We checked it on mainnet: every number matched the wallet. And the code is open source, under the MIT licence. |
@@ -33,7 +33,7 @@ VO-02: Zee-cash Ledger is just a website. She pastes the viewing key, sets the w
 
 VO-03: The scan runs inside her browser. We compiled lib-rust-zee-cash to WebAssembly with Web-Z-J-S, and patched it to read memos, outgoing payments, and fees. The server only hands out blocks. Open DevTools and check: the key never leaves the device.
 
-VO-04: Seconds later, she has real books. Income, expense, and fee, on separate lines, with the pool and block for each. The memo becomes the invoice reference. Change is booked as an internal transfer, never as income. These are real mainnet payments, and they match the wallet to the zah-toe-shee.
+VO-04: Seconds later, she has real books. Here, two and a half Zee-E-See left the wallet, but most of it came back as change. Change... is not income. In the books, it is one expense and one network fee. The memo becomes the invoice reference, and real mainnet payments match the wallet to the zah-toe-shee.
 
 VO-05: Every payment is valued at that day's rate, in dollars or in tenge. Monthly and yearly totals are ready for the tax return.
 
@@ -92,7 +92,7 @@ characters, which fits a free or starter plan.
 ## Subtitles
 
 - Burned in, bottom centre, white text on a dark translucent pill (`rgba(11,15,20,0.72)`),
-  Inter Medium 32 px, max 2 lines, max ~42 characters per line.
+  Golos Text Medium 32 px, max 2 lines, max ~42 characters per line.
 - Split each VO line into short phrases that follow the voice exactly.
 - Subtitles must not cover a callout; if they do, move the callout or the subtitle up.
 - CapCut can create them automatically (Text → Auto captions → English): always correct the

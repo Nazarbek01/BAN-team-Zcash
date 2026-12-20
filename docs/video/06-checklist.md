@@ -11,8 +11,9 @@ Run this on the **exported file**, played full screen. Nazar signs off the last 
 - [ ] Length under **3:00** (target 2:45–2:55)
 - [ ] All numbers equal the table in 04-production-guide.md (0.01550000 / 0.00100000 /
       0.00002000 / 0.01448000; $10.63 / $0.69 / $0.01 / $9.93; ₸4,920.71 / ₸4,596.89)
-- [ ] Test count in scenes 3 and 7 equals what `npm test` prints on the submitted commit
-- [ ] Income green, expense red, internal transfer shown as "never income"
+- [ ] Test count in scenes 3 and 7 (125 on 19 Dec) equals what `npm test` prints on the submitted commit
+- [ ] Income green, expense red, the change line and the `Internal` tag in Zcash yellow; "Change, not income" shown clearly
+- [ ] Every product frame looks like the current site ("Saldo": white paper, black ink, Golos Text); no glow, gradients or rounded cards
 - [ ] Sample-data shots are labelled "Sample data"
 - [ ] Limits scene present and honest
 - [ ] Team names and roles correct: Beka, Arsen, Yerkhan, Nazar
