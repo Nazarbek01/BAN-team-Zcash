@@ -213,9 +213,9 @@ wallet balance. Change from the two payments and the self-transfer is never inco
 appear only on the three transactions this wallet sent. Testnet TAZ has no market price: the
 page says so and uses the ZEC rate for illustration only.
 
-**Demo mode (offline).** *Try sample data* → Income **7.55 ZEC**, Expenses **2.35 ZEC**,
-Fees **0.0007 ZEC**, Net result **5.1993 ZEC**, 9 rows over Oct–Dec 2026, one of them pending and
-undated (it has its own line in the monthly table).
+**Demo mode (offline).** *Try sample data* → Income **7.55 ZEC**, Expenses **2.15 ZEC**,
+Fees **0.0006 ZEC**, Total **+5.3994 ZEC**, 9 rows over Oct–Dec 2026. One of them is pending and
+undated: it is listed (and exported) but not counted in the totals until it confirms.
 
 ## 7. Project limitations
 
@@ -274,8 +274,7 @@ direction, and every module owner reviewed and can explain their part:
 | Integration, currency/Excel, deploy, docs (Назар) | `src/ui/currency*.ts`, `src/ledger/xlsx.ts`, `README.md`, `docs/`, `netlify.toml` | Claude |
 
 Humans chose the product, ran the testnet wallet and wrote `fixtures/expected.md` by hand,
-reviewed every pull request and checked the scan result against it. Rules the assistants
-followed are in [AGENTS.md](AGENTS.md).
+reviewed every pull request and checked the scan result against it.
 
 ### Licence
 
