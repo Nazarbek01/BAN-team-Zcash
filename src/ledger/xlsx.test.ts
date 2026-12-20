@@ -64,7 +64,7 @@ describe('xlsx writer', () => {
     expect(s.total?.slice(0, 8)).toEqual(['total', null, 0.125, 0, null, null, 85.71, 0]);
   });
 
-  it('journal sheet adds the fee in the chosen currency and counts pending rows in the total', () => {
+  it('journal sheet adds the fee in the chosen currency and leaves pending rows out of the total, as on screen', () => {
     const day = Date.UTC(2026, 11, 19) / 1000;
     const txs: RawTx[] = [
       { txid: 'a1', kind: 'received', amountZat: 100_000_000, feeZat: null, height: 10, timestamp: day, memo: null, pool: 'orchard', status: 'confirmed' },
@@ -72,8 +72,9 @@ describe('xlsx writer', () => {
     ];
     const prices = { '2026-12-19': 100 } as unknown as Parameters<typeof buildReport>[1];
     const s = ledgerSheet(buildReport(txs, prices, {}, 'USD'), { values: { mixed: 'Смешанный' } });
-    expect(s.total?.[2]).toBe(0.9);
-    expect(s.total?.[3]).toBe(0.0001);
+    expect(s.rows).toHaveLength(2);
+    expect(s.total?.[2]).toBe(1);
+    expect(s.total?.[3]).toBe(0);
     expect(s.rows[1][s.headers.indexOf('pool')]).toBe('Смешанный');
   });
 
