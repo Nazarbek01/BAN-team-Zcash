@@ -1,5 +1,5 @@
 /**
- * The books as the screen shows them ("Сальдо" design), in integer units:
+ * The books as the screen shows them ("Saldo" design), in integer units:
  * zatoshi for ZEC, hundredths for fiat. `k` is the chosen currency (PricedRow.*Fiat), `u` is USD.
  * Pure: no DOM, unit-tested in book.test.ts.
  *

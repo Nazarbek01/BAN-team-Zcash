@@ -27,10 +27,10 @@ Commerce**. Licence: [MIT](LICENSE).
 
 | Name | Role | What they built |
 |---|---|---|
-| **Бека** (Bekarys) | Chain scanning / WASM | WebZjs WASM build, viewing-key sync, transaction enhancement patch, transparent-part stripping |
-| **Арсен** (Arsen) | UI | Web interface, scan states, sample mode, backup WASM build |
-| **Ерхан** (Yerkhan) | Ledger, tests, CSV, video | Income / expense / fee classification, price snapshots, CSV, tax summary, unit tests, demo video |
-| **Назар** (Nazarbek) | Captain | Test wallet and expected results, integration, currency picker and Excel export, deployment, README, submission |
+| **Bekarys** | Chain scanning / WASM | WebZjs WASM build, viewing-key sync, transaction enhancement patch, transparent-part stripping |
+| **Arsen** | UI | Web interface, scan states, sample mode, backup WASM build |
+| **Erhan** | Ledger, tests, CSV, video | Income / expense / fee classification, price snapshots, CSV, tax summary, unit tests, demo video |
+| **Nazar** | Captain | Test wallet and expected results, integration, currency picker and Excel export, deployment, README, submission |
 
 ## 2. Project description
 
@@ -203,10 +203,10 @@ Birthday **4761683** · Network testnet. Expected rows (from
 | Block | Category | Amount (TAZ) | Fee | Memo | Balance after |
 |---|---|---|---|---|---|
 | 4761793 | Income | +0.12500000 | — | _(none)_ | 0.12500000 |
-| 4761796 | Expense | −0.02500000 | 0.00002000 | Оплата за дизайн | 0.09998000 |
-| 4761800 | Expense | −0.01500000 | 0.00002000 | Аренда | 0.08496000 |
-| 4761801 | Income | +0.01000000 | — | Оплата от клиента | 0.09496000 |
-| 4761802 | Internal transfer | no balance change (moved 0.005 to itself) | 0.00002000 | Перевод себе | 0.09494000 |
+| 4761796 | Expense | −0.02500000 | 0.00002000 | Оплата за дизайн (“payment for design”) | 0.09998000 |
+| 4761800 | Expense | −0.01500000 | 0.00002000 | Аренда (“rent”) | 0.08496000 |
+| 4761801 | Income | +0.01000000 | — | Оплата от клиента (“payment from client”) | 0.09496000 |
+| 4761802 | Internal transfer | no balance change (moved 0.005 to itself) | 0.00002000 | Перевод себе (“transfer to self”) | 0.09494000 |
 
 Totals: Income **0.135**, Expenses **0.04**, Fees **0.00006**, Net result **0.09494** = the
 wallet balance. Change from the two payments and the self-transfer is never income; fees
@@ -268,10 +268,10 @@ direction, and every module owner reviewed and can explain their part:
 
 | Module | Files | Assistant |
 |---|---|---|
-| Chain / WASM (Бека) | `src/chain/**`, `webzjs/ledger.patch`, `scripts/` | Claude (Anthropic) |
-| Ledger, tests, CSV, prices (Ерхан) | `src/ledger/**`, `src/chain/import.ts`, `public/prices/` | ChatGPT (OpenAI) and Claude |
-| UI (Арсен) | `index.html`, `src/main.ts`, `src/ui/**`, `src/style.css` | Claude |
-| Integration, currency/Excel, deploy, docs (Назар) | `src/ui/currency*.ts`, `src/ledger/xlsx.ts`, `README.md`, `docs/`, `netlify.toml` | Claude |
+| Chain / WASM (Bekarys) | `src/chain/**`, `webzjs/ledger.patch`, `scripts/` | Claude (Anthropic) |
+| Ledger, tests, CSV, prices (Erhan) | `src/ledger/**`, `src/chain/import.ts`, `public/prices/` | ChatGPT (OpenAI) and Claude |
+| UI (Arsen) | `index.html`, `src/main.ts`, `src/ui/**`, `src/style.css` | Claude |
+| Integration, currency/Excel, deploy, docs (Nazar) | `src/ui/currency*.ts`, `src/ledger/xlsx.ts`, `README.md`, `docs/`, `netlify.toml` | Claude |
 
 Humans chose the product, ran the testnet wallet and wrote `fixtures/expected.md` by hand,
 reviewed every pull request and checked the scan result against it.

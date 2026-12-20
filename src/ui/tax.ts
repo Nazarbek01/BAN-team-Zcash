@@ -23,7 +23,7 @@ function fiatCell(v: number | null, mode: SignMode, cls: string, currency: Curre
 }
 
 /**
- * «Сводка по месяцам и годам»: one closed disclosure under the journal (C-01 A).
+ * “Summary by month and year”: one closed disclosure under the journal (C-01 A).
  * Regrouping repaints only this block; `onGrouping` lets the caller remember the choice.
  */
 export function taxStatement(

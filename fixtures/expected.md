@@ -7,10 +7,10 @@ agrees to publish it for judges). All notes are in the **Ironwood** pool.
 | Block | Category | Amount ZEC (TAZ) | Fee | Memo | Balance after |
 |---|---|---|---|---|---|
 | 4761793 | Income | +0.12500000 | — | _(none)_ | 0.12500000 |
-| 4761796 | Expense | −0.02500000 | 0.00002000 | Оплата за дизайн | 0.09998000 |
-| 4761800 | Expense | −0.01500000 | 0.00002000 | Аренда | 0.08496000 |
-| 4761801 | Income | +0.01000000 | — | Оплата от клиента | 0.09496000 |
-| 4761802 | Internal transfer | 0.00000000 (moved 0.005) | 0.00002000 | Перевод себе | 0.09494000 |
+| 4761796 | Expense | −0.02500000 | 0.00002000 | Оплата за дизайн (“payment for design”) | 0.09998000 |
+| 4761800 | Expense | −0.01500000 | 0.00002000 | Аренда (“rent”) | 0.08496000 |
+| 4761801 | Income | +0.01000000 | — | Оплата от клиента (“payment from client”) | 0.09496000 |
+| 4761802 | Internal transfer | 0.00000000 (moved 0.005) | 0.00002000 | Перевод себе (“transfer to self”) | 0.09494000 |
 
 Totals: Income **0.135**, Expenses **0.04**, Fees **0.00006**, Net **0.09494** = final balance.
 
