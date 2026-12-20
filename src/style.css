@@ -452,6 +452,8 @@ details.more p { margin-top: var(--s1); max-width: 60ch; }
 .ph .a { flex-direction: column; align-items: flex-end; gap: var(--s2); }
 .ph .a-row { display: flex; gap: var(--s3); flex-wrap: wrap; justify-content: flex-end; }
 .ph .a .hint { text-align: right; }
+/* Wide screens: the three export buttons fit on one line instead of leaving CSV alone below. */
+@media (min-width: 1440px) { .ph .t { grid-column: 1 / span 6; } .ph .a { grid-column: 7 / span 6; } }
 .band b { white-space: nowrap; }
 .band .link { padding-inline: var(--s2) 0; }
 .tools { margin-top: var(--s5); }

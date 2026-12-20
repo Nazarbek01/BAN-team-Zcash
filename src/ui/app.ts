@@ -135,6 +135,8 @@ const lang = (): Lang => getLang();
  */
 const cur = (): Currency => getCurrency();
 const fiatOrder = (): ('k' | 'u')[] => (cur() === 'USD' ? ['k'] : ['k', 'u']);
+/** Fiat columns of a painted report: none on testnet (TAZ has no price, so a column of dashes says nothing). */
+const reportFiat = (): ('k' | 'u')[] => (coin === 'TAZ' ? [] : fiatOrder());
 /** Testnet coins are TAZ, not ZEC (they have no market price). Set per painted report. */
 let coin: 'ZEC' | 'TAZ' = 'ZEC';
 const unit = (c: 'z' | 'k' | 'u') => (c === 'z' ? coin : c === 'k' ? currencySymbol(cur()) : '$');
@@ -295,7 +297,8 @@ export function mountApp(root: HTMLElement) {
 
   // ---------- helpers ----------
   const keyPresent = () => keyInput.value.trim().length > 0;
-  const keyNetwork = (): Network => (keyInput.value.trim().toLowerCase().replace(/^["'`]+/, '').includes('uviewtest1') ? 'test' : 'main');
+  // Any testnet prefix (uviewtest1, uivktest1, zxviewtestsapling1…): the birthday is checked against the right chain.
+  const keyNetwork = (): Network => (/^[a-z:_-]*test[a-z_-]*1/.test(keyInput.value.replace(/\s+/g, '').toLowerCase().replace(/^["'`“”«»]+/, '')) ? 'test' : 'main');
   const hasOverrides = () => !!data && Object.keys(data.overrides).length > 0;
 
   function say(msg: string) {
@@ -384,7 +387,8 @@ export function mountApp(root: HTMLElement) {
     if (errors.bd) { errors.bd = undefined; showFieldError('bd'); }
     updateEstimate();
   });
-  bdInput.addEventListener('blur', () => { if (bdInput.value.trim()) validateBirthday(keyNetwork()); });
+  // Without a key the network is unknown: the height is checked on submit, not against mainnet here.
+  bdInput.addEventListener('blur', () => { if (bdInput.value.trim() && keyPresent()) validateBirthday(keyNetwork()); });
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];
     fileInput.value = '';
@@ -444,8 +448,10 @@ export function mountApp(root: HTMLElement) {
       return;
     }
     const k = validateKey();
-    const b = validateBirthday(k.ok ? k.network : keyNetwork());
+    // A seed or spending key was just wiped: the network is unknown, so do not judge the height against mainnet.
+    const b = k.ok || keyPresent() ? validateBirthday(k.ok ? k.network : keyNetwork()) : null;
     if (!k.ok) { keyInput.focus(); return; }
+    if (!b) return;
     if (!b.ok) { bdInput.focus(); return; }
     void run('webzjs');
   }
@@ -1442,7 +1448,7 @@ export function mountApp(root: HTMLElement) {
 
   function summary(b: Book, phone: boolean) {
     const terms: [Term, Key][] = [['in', 'income'], ['out', 'expense'], ['fee', 'sum.fees'], ['bal', 'sum.bal']];
-    const cs: ('z' | 'k' | 'u')[] = ['z', ...fiatOrder()];
+    const cs: ('z' | 'k' | 'u')[] = ['z', ...reportFiat()];
     const fig = (k: Term, c: 'z' | 'k' | 'u') => {
       const v = sumOf(b, k)[c];
       const unknown = c !== 'z' && fiatNa(b, k, c);
@@ -1492,7 +1498,7 @@ export function mountApp(root: HTMLElement) {
   // ---------- the ledger table ----------
   type Col = 'date' | 'type' | 'memo' | 'pool' | 'z' | 'k' | 'u' | 'bal' | 'txid';
   function columns(phone: boolean): Col[] {
-    const f = fiatOrder();
+    const f = reportFiat();
     // desk reads like a journal (description before amounts); phone puts Date+type, ZEC and the chosen currency first.
     // «Остаток» is the running wallet balance, the column fixtures/expected.md is keyed by (M-09).
     return phone ? ['date', 'z', ...f, 'memo', 'pool', 'bal', 'txid'] : ['date', 'type', 'memo', 'pool', 'z', ...f, 'bal', 'txid'];
