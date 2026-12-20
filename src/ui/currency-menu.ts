@@ -5,7 +5,7 @@ export interface CurrencyOption {
   code: Currency;
   /** "$", "€", "₸"… */
   symbol: string;
-  /** "US Dollar", "Евро"… */
+  /** "US Dollar", "Euro"… */
   name: string;
 }
 

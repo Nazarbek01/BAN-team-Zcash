@@ -68,12 +68,12 @@ const poolName = (p: RawTx['pool']) => { const n = POOL_NAME[p]; return n.includ
 const CAN_MASK = typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
 const mq = (q: string) => (typeof matchMedia !== 'undefined' ? matchMedia(q) : null);
 const PHONE = mq('(max-width: 760px)');
-/** Below 1280 px the desk summary breaks into two lines: the three terms, then «= Итог». */
+/** Below 1280 px the desk summary breaks into two lines: the three terms, then “= Total”. */
 const NARROW = mq('(max-width: 1279px)');
 const isPhone = () => !!PHONE?.matches;
 const isNarrow = () => !!NARROW?.matches;
 
-/** Rows painted at once; the rest come with «Показать ещё» (a 5 000-row DOM froze the tab). */
+/** Rows painted at once; the rest come with “Show more” (a 5 000-row DOM froze the tab). */
 const PAGE = 200;
 /** Larger JSON files are refused before parsing. */
 const MAX_FILE_MB = 20;
@@ -152,7 +152,7 @@ function currencySymbol(code: Currency): string {
     return code;
   }
 }
-/** "Euro" / "Евро" in the page language, falling back to the bare code. */
+/** "Euro" / "Euro" (localised) in the page language, falling back to the bare code. */
 function currencyTitle(code: Currency): string {
   try {
     const name = new Intl.DisplayNames([getLang() === 'en' ? 'en' : 'ru'], { type: 'currency' }).of(code);
@@ -161,7 +161,7 @@ function currencyTitle(code: Currency): string {
     return code;
   }
 }
-/** "305,80 $ и 271,22 €": the rate of one ZEC on that day, in the columns shown. */
+/** "305.80 $ and 271.22 €": the rate of one ZEC on that day, in the columns shown. */
 function rateText(r: PricedRow, L: Lang): string {
   return fiatOrder().map((c) => {
     const p = c === 'k' ? r.priceFiat : r.priceUsd;
@@ -259,7 +259,7 @@ export function mountApp(root: HTMLElement) {
   // Mounted once, outside the re-rendered root: the live region must not be re-inserted (M-20).
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', class: 'sr', tabindex: '-1', 'aria-hidden': 'true' });
   const toast = h('p', { class: 'toast', role: 'status', 'aria-live': 'polite' });
-  /** Polite announcements of list changes («Строк: n», more rows shown). */
+  /** Polite announcements of list changes (“Rows: n”, more rows shown). */
   const live = h('p', { class: 'sr', role: 'status', 'aria-live': 'polite' });
   root.after(toast, live, fileInput);
   let toastTimer = 0;
@@ -618,7 +618,7 @@ export function mountApp(root: HTMLElement) {
     keyInput.focus();
   }
 
-  /** From a result (e.g. the testnet note): the sample, after the same check as «Новый скан». */
+  /** From a result (e.g. the testnet note): the sample, after the same check as “New scan”. */
   function openSample() {
     if (busy || (hasOverrides() && !confirm(t('ovr.confirm')))) return;
     void run('sample');
@@ -661,7 +661,7 @@ export function mountApp(root: HTMLElement) {
     const switcher = h('div', { class: 'lang', role: 'group', 'aria-label': t('lang.label') },
       ...LANGS.map((l: Lang) => h('button', {
         type: 'button', lang: l, 'aria-pressed': String(l === getLang()),
-        // WCAG 2.5.3: the accessible name contains the visible text («Русский (RU)»).
+        // WCAG 2.5.3: the accessible name contains the visible text (“Russian (RU)” in its own language).
         'aria-label': `${LANG_NAME[l]} (${LANG_LABEL[l]})`,
         onclick: () => {
           if (l === getLang()) return;
@@ -707,7 +707,7 @@ export function mountApp(root: HTMLElement) {
     const page = h('div', { class: 'wrap home grid' },
       h('h1', { class: 'display hl', id: 'intro-title' }, t('home.title')),
       h('p', { class: 'promise' }, t('home.promise')),
-      // C-06 A: the form sits directly under the headline, «Кто что видит» below it.
+      // C-06 A: the form sits directly under the headline, “Who sees what” below it.
       busy ? scanPanel() : keyForm(),
       whoSees(),
       hero(),
@@ -1004,7 +1004,7 @@ export function mountApp(root: HTMLElement) {
       rest.push(sampleAct, { key: 'res.new', run: () => newScan() });
     }
 
-    // QD2-03, UX2-02: the reason on its own «Ошибка:» line, then an action under «Что сделать:».
+    // QD2-03, UX2-02: the reason on its own “Error:” line, then an action under “What to do:”.
     let reason: string | null = null;
     let todo: string;
     if (f.tooBigMb) {
@@ -1318,7 +1318,7 @@ export function mountApp(root: HTMLElement) {
       box.append(skip, h('p', { class: 'scroll-hint' }, t('res.scrollHint')), wrap);
     } else {
       // Sticky header only works when the box does not scroll sideways (AD-12, see style.css .scroll.fits).
-      // PF2-02: measured only when the width changes (not when «Показать ещё» adds height), and in
+      // PF2-02: measured only when the width changes (not when “Show more” adds height), and in
       // one layout: the table's own width against the box, without removing the class first.
       let lastW = -1;
       const fit = () => {
@@ -1437,7 +1437,7 @@ export function mountApp(root: HTMLElement) {
     return out;
   }
 
-  /** «вкл. 2 неполных» / «комиссия неизвестна: 1» under a total (M-06). */
+  /** “incl. 2 incomplete” / “fee unknown: 1” under a total (M-06). */
   function termNote(b: Book, k: Term): string {
     const notes: string[] = [];
     const p = b.partialIn[k === 'bal' ? 'net' : k];
@@ -1484,7 +1484,7 @@ export function mountApp(root: HTMLElement) {
       return g;
     };
     if (!isNarrow()) return grid(terms, 'sum dk');
-    // 761–1279 px: Доход / Расход / Комиссии on line 1, then «= Итог» (M-01).
+    // 761–1279 px: Income / Expense / Fees on line 1, then “= Total” (M-01).
     const s = h('div', { class: 'sum dk split' });
     s.append(grid(terms.slice(0, 3), 'sum-g'), grid(terms.slice(3), 'sum-g bal'));
     s.firstElementChild!.removeAttribute('aria-label');
@@ -1500,7 +1500,7 @@ export function mountApp(root: HTMLElement) {
   function columns(phone: boolean): Col[] {
     const f = reportFiat();
     // desk reads like a journal (description before amounts); phone puts Date+type, ZEC and the chosen currency first.
-    // «Остаток» is the running wallet balance, the column fixtures/expected.md is keyed by (M-09).
+    // “Balance” is the running wallet balance, the column fixtures/expected.md is keyed by (M-09).
     return phone ? ['date', 'z', ...f, 'memo', 'pool', 'bal', 'txid'] : ['date', 'type', 'memo', 'pool', 'z', ...f, 'bal', 'txid'];
   }
   const HEAD: Record<Col, Key> = {
@@ -1524,7 +1524,7 @@ export function mountApp(root: HTMLElement) {
       const out: HTMLElement[] = [txRow(l, cols, phone, byId)];
       const hasCalc = sample && l.row.txid === HERO.txid && l.row.category === 'expense';
       if (l.fee || l.feeUnknown) out.push(feeRow(l, cols, phone));
-      // Phone: the «Как посчитано» button comes after the fee, never between an expense and its fee (M-42).
+      // Phone: the “How it was counted” button comes after the fee, never between an expense and its fee (M-42).
       if (hasCalc && phone) out.push(h('tr', { class: 'discrow' }, h('td', { colspan: String(cols.length) }, h('div', { class: 'pin' }, discBtn()))));
       if (hasCalc) out.push(calcRow(l, cols, phone));
       return out;
@@ -1687,7 +1687,7 @@ export function mountApp(root: HTMLElement) {
     cells.bal = h('td', { class: 'r z c-bal muted-n' }, zecNode(zatOf(r.balanceZec), 'neg'));
     const cls = internal ? 'muted-n' : l.grp === 'in' ? 'inc' : 'out';
     if (internal) {
-      // «0 · перемещено 0,5»: the same meaning as the CSV (amount 0) and expected.md (ZJ-12).
+      // “0 · moved 0.5”: the same meaning as the CSV (amount 0) and expected.md (ZJ-12).
       cells.z = h('td', { class: 'r z c-z muted-n' }, zecNode(0n, 'none'),
         l.v.z !== 0n ? h('span', { class: 'blk small moved' }, t('row.moved', { z: zecText(l.v.z, L, 'none') })) : null);
       cells.k = h('td', { class: 'r c-k muted na' }, dashNode(t('row.excluded')));
@@ -1795,7 +1795,7 @@ export function mountApp(root: HTMLElement) {
     for (const l of lines.slice(0, cap)) {
       const r = l.row;
       const raw = byId.get(r.txid);
-      // «ожидает» is said by the heading and, without a date, by the date cell: not again here (AD2-02).
+      // “pending” is said by the heading and, without a date, by the date cell: not again here (AD2-02).
       const tag = h('span', { class: 'type' }, h('span', { class: 'tag muted' }, t(CATEGORY_KEY[r.category])));
       // No date yet: say so instead of a bare dash (M-18).
       const dateText = r.date ? dayText(r.date, L) : t('row.awaiting');
